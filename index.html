@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scrying Optimizer</title>
+<script>if(location.search.includes('flat'))document.documentElement.classList.add('flat')</script>
+<style>
+:root{
+  color-scheme:light;
+  --surface-1:#fcfcfb; --plane:#f9f9f7;
+  --text-primary:#0b0b0b; --text-secondary:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,0.10);
+  --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a;
+  --dim:#c3c2b7; --dim-ink:#898781;
+  --warn:#fab219; --crit:#d03b3b;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --surface-1:#1a1a19; --plane:#0d0d0d;
+    --text-primary:#fff; --text-secondary:#c3c2b7; --muted:#898781;
+    --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,0.10);
+    --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70;
+    --dim:#383835; --dim-ink:#898781;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --surface-1:#1a1a19; --plane:#0d0d0d;
+  --text-primary:#fff; --text-secondary:#c3c2b7; --muted:#898781;
+  --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,0.10);
+  --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70;
+  --dim:#383835; --dim-ink:#898781;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--plane);color:var(--text-primary);
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+.deck{max-width:1120px;margin:0 auto;padding:0 20px 80px}
+.slide{min-height:100vh}
+.slide>.inner{min-height:100vh;padding:56px 0 40px;
+  display:flex;flex-direction:column;justify-content:center}
+.eyebrow{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 8px;font-weight:600}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.1;margin:0 0 16px;letter-spacing:-.02em}
+h2{font-size:clamp(22px,3vw,32px);line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
+.sub{color:var(--text-secondary);font-size:16px;margin:0 0 26px;max-width:68ch}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:14px;padding:22px 24px}
+.hero{font-size:clamp(52px,9vw,104px);font-weight:650;line-height:1;letter-spacing:-.03em;margin:0}
+.hero small{font-size:.26em;font-weight:500;color:var(--text-secondary);letter-spacing:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-top:22px}
+.tile .k{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.tile .v{font-size:30px;font-weight:620;letter-spacing:-.02em;margin-top:4px}
+.tile .n{font-size:13px;color:var(--text-secondary);margin-top:2px}
+.card.hi{border-color:var(--series-1);box-shadow:inset 0 0 0 1px var(--series-1)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 14px;font-size:13px;color:var(--text-secondary)}
+.legend i{width:11px;height:11px;border-radius:3px;display:inline-block;margin-right:7px;vertical-align:-1px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+.tick{font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.lbl{font-size:12px;fill:var(--text-secondary)}
+.lbl-em{font-size:12px;fill:var(--text-primary);font-weight:640}
+.axis-title{font-size:11px;fill:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 9px;border-bottom:1px solid var(--grid);white-space:nowrap}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+tbody tr:hover{background:var(--plane)}
+.tblwrap{overflow-x:auto;max-height:62vh;overflow-y:auto}
+.note{font-size:13px;color:var(--text-secondary);margin-top:14px;max-width:78ch}
+.pill{display:inline-block;font-size:11px;font-weight:650;padding:2px 8px;border-radius:99px;
+  background:var(--dim);color:var(--text-primary);margin-left:8px;vertical-align:2px}
+.pill.warn{background:var(--warn);color:#0b0b0b}
+#tip{position:fixed;pointer-events:none;opacity:0;transition:opacity .1s;background:var(--surface-1);
+  border:1px solid var(--border);border-radius:9px;padding:9px 11px;font-size:12.5px;z-index:99;
+  box-shadow:0 6px 22px rgba(0,0,0,.16);max-width:300px}
+#tip b{display:block;font-size:13.5px;margin-bottom:3px}
+#tip img{width:158px;display:block;margin:0 auto 8px;border-radius:6px}
+#tip s{display:block;text-decoration:none;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+nav{position:fixed;right:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:9px;z-index:50}
+nav a{width:9px;height:9px;border-radius:99px;background:var(--dim);display:block}
+nav a.on{background:var(--series-1);transform:scale(1.35)}
+.toggle{position:fixed;right:14px;top:14px;z-index:60;background:var(--surface-1);color:var(--text-secondary);
+  border:1px solid var(--border);border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer;font-family:inherit}
+@media(max-width:720px){nav{display:none}.slide{min-height:auto;padding:40px 0}}
+/* ?flat=1 — continuous scroll / print view, one long page */
+html.flat .slide{min-height:0;padding:26px 0;border-bottom:1px solid var(--grid)}
+html.flat .slide>.inner{min-height:0;padding:0}
+html.flat nav{display:none}
+html.flat .tblwrap{max-height:none}
+@media print{.slide{min-height:0;padding:18px 0}.slide>.inner{min-height:0}nav,.toggle{display:none}}
+</style>
+</head>
+<body>
+<button class="toggle" id="themeBtn">theme</button>
+<nav id="dots"></nav>
+<div id="tip"></div>
+<div class="deck" id="deck"></div>
+<script id="payload" type="application/json">{"league":"Allflame","droppool":7965209,"divRate":195.50342130987292,"maps":[{"map":"Graveyard","full":"Graveyard Map","vpr":0.07551813820981652,"vpr326":0.07565515249462502,"poolWeight":3203.0,"chase":"Damnation","chaseChaos":118375,"chaseDiv":605.488125,"chaseReward":"The Original Scripture, Item Level: 83","chaseStack":16,"oneIn":1593600.625,"per1k":0.37994972862162374,"p100k":0.060822680933917295,"orbChaos":630.0,"orbDiv":3.2224500000000003,"listed":271,"breakEven":8481.253590285112,"pool":[{"name":"The One With All","w":2243.0,"chaos":2.76},{"name":"Azyran's Reward","w":429.5,"chaos":7.82},{"name":"Bowyer's Dream","w":116.625,"chaos":2.61},{"name":"Damnation","w":5.0,"chaos":118375}],"poolWeight28":2794.125,"listPer1k":0.3862752769432115,"relBest":1.0},{"map":"Strand","full":"Strand Map","vpr":0.010957492254151333,"vpr326":0.014801558775858632,"poolWeight":7056.5,"chase":"The Formless Sea","chaseChaos":13.07,"chaseDiv":0.06685305,"chaseReward":"Varunastra","chaseStack":7,"oneIn":1202.154761904762,"per1k":0.055611017914261096,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":876,"breakEven":275.93452836375565,"pool":[{"name":"The Formless Sea","w":6636.0,"chaos":13.07},{"name":"Boundless Realms","w":5628.0,"chaos":0.000125},{"name":"The Leviathan","w":26.0,"chaos":26.16},{"name":"The Journey","w":0.0,"chaos":111.6}],"poolWeight28":12290.0,"listPer1k":0.05604757287998407,"relBest":0.14509748934365255},{"map":"Shrine","full":"Shrine Map","vpr":0.011488461249443542,"vpr326":0.011437408100908373,"poolWeight":12563.0,"chase":"The Progeny of Lunaris","chaseChaos":2656,"chaseDiv":13.58544,"chaseReward":"Dying Sun","chaseStack":2,"oneIn":249310.734375,"per1k":0.054491997843805234,"p100k":0.3304208337152553,"orbChaos":700.0,"orbDiv":3.5805000000000002,"listed":80,"breakEven":65706.89535485694,"pool":[{"name":"The Lunaris Priestess","w":8086.999999999999,"chaos":0.02985},{"name":"Vinia's Token","w":4388.0,"chaos":0.9806},{"name":"The Thaumaturgist","w":227.5,"chaos":9.31},{"name":"The Progeny of Lunaris","w":32.0,"chaos":2656}],"poolWeight28":12734.5,"listPer1k":0.05876347929090372,"relBest":0.1521285021291768},{"map":"Cage","full":"Cage Map","vpr":0.013670738936753066,"vpr326":0.009742691109599834,"poolWeight":18475.5,"chase":"The Apothecary","chaseChaos":8144,"chaseDiv":41.65656,"chaseReward":"Mageblood","chaseStack":5,"oneIn":620959.5044444444,"per1k":0.0670841813384739,"p100k":0.1487429140144051,"orbChaos":470.0,"orbDiv":2.4040500000000002,"listed":243,"breakEven":35836.317176926445,"pool":[{"name":"The Journalist","w":12264.0,"chaos":0.2461},{"name":"The Summoner","w":6270.0,"chaos":0.2026},{"name":"The Apothecary","w":12.857142857142858,"chaos":8144},{"name":"The Last Supper","w":9.200000000000001,"chaos":15.97}],"poolWeight28":18556.057142857146,"listPer1k":0.06992582966149194,"relBest":0.18102590001319738},{"map":"Palace","full":"Palace Map","vpr":0.004697211123968522,"vpr326":0.008817669259479927,"poolWeight":16404.5,"chase":"The Sephirot","chaseChaos":173.6,"chaseDiv":0.887964,"chaseReward":"10x Divine Orb","chaseStack":11,"oneIn":51120.30350165465,"per1k":0.017370084666482048,"p100k":0.8586010455446537,"orbChaos":850.0,"orbDiv":4.3477500000000004,"listed":36,"breakEven":250301.02520971463,"pool":[{"name":"Prosperity","w":11383.0,"chaos":0.1429},{"name":"The Dapper Prodigy","w":2589.0,"chaos":1},{"name":"Light and Truth","w":703.3976221928666,"chaos":8.77},{"name":"The Sephirot","w":156.1031518624642,"chaos":173.6}],"poolWeight28":14831.50077405533,"listPer1k":0.02402623489909899,"relBest":0.06219977392607298},{"map":"Cemetery","full":"Cemetery Map","vpr":0.012619477165112013,"vpr326":0.00832472229000938,"poolWeight":2950.5,"chase":"Brother's Gift","chaseChaos":1034,"chaseDiv":5.2889100000000004,"chaseReward":"5x Divine Orb","chaseStack":1,"oneIn":90404.28695757694,"per1k":0.058502867264268905,"p100k":0.6691672223312654,"orbChaos":49.0,"orbDiv":0.250635,"listed":678,"breakEven":4284.148995088269,"pool":[{"name":"The One With All","w":2243.0,"chaos":2.76},{"name":"Brother's Stash","w":494.04651162790697,"chaos":5.87},{"name":"The Cacophony","w":199.66592920353983,"chaos":1.64},{"name":"Brother's Gift","w":88.14,"chaos":1034}],"poolWeight28":3024.8524408314465,"listPer1k":0.06454862569954795,"relBest":0.16710524735197485},{"map":"Basilica","full":"Basilica Map","vpr":0.012841835736975699,"vpr326":0.007896918584711532,"poolWeight":12359.0,"chase":"Seven Years Bad Luck","chaseChaos":514.5,"chaseDiv":2.6316675,"chaseReward":"Mirror Shard","chaseStack":13,"oneIn":54648.60357855915,"per1k":0.04815617102122091,"p100k":0.8395660461480512,"orbChaos":977.5171065493646,"orbDiv":5.0,"listed":14,"breakEven":103828.85295836035,"pool":[{"name":"The Opulent","w":11876.0,"chaos":1.84},{"name":"The Bear Woman","w":1124.6224696356276,"chaos":0},{"name":"The Forgotten Treasure","w":340.5,"chaos":16.13},{"name":"Seven Years Bad Luck","w":146.0,"chaos":514.5}],"poolWeight28":13487.122469635628,"listPer1k":0.06568598979463071,"relBest":0.1700496866235826},{"map":"Arachnid Nest","full":"Arachnid Nest Map","vpr":0.008262243883884577,"vpr326":0.006333801769037786,"poolWeight":18170.5,"chase":"Mawr Blaidd","chaseChaos":163.7,"chaseDiv":0.8373255,"chaseReward":"Eyes of the Greatwolf","chaseStack":16,"oneIn":21896.256830601094,"per1k":0.0382405772127132,"p100k":0.9896108225052349,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":137,"breakEven":401.27532371290954,"pool":[{"name":"The Demoness","w":10366.0,"chaos":0.5714},{"name":"The Explorer","w":7245.0,"chaos":0},{"name":"Call to the First Ones","w":1382.0,"chaos":0.2557},{"name":"Mawr Blaidd","w":364.65441176470586,"chaos":163.7}],"poolWeight28":19357.654411764706,"listPer1k":0.04226137746606961,"relBest":0.10940740966003551},{"map":"Reef","full":"Reef Map","vpr":0.00604179670001026,"vpr326":0.006188817138433004,"poolWeight":27307.0,"chase":"More is Never Enough","chaseChaos":1.21,"chaseDiv":0.00618915,"chaseReward":"4x Scarab","chaseStack":7,"oneIn":358.6706162200978,"per1k":0.017255804406910307,"p100k":1.0,"orbChaos":10.0,"orbDiv":0.05115,"listed":54,"breakEven":2964.219968761139,"pool":[{"name":"More is Never Enough","w":22281.0,"chaos":1.21},{"name":"The Fathomless Depths","w":2025.0,"chaos":7.71},{"name":"The Messenger","w":2025.0,"chaos":2.82},{"name":"The Mad King","w":0,"chaos":114.0}],"poolWeight28":26331.0,"listPer1k":0.03090379012055248,"relBest":0.080004576956386},{"map":"Bramble Valley","full":"Bramble Valley Map","vpr":0.00805607988372419,"vpr326":0.006125087702507481,"poolWeight":17459.0,"chase":"Mawr Blaidd","chaseChaos":163.7,"chaseDiv":0.8373255,"chaseReward":"Eyes of the Greatwolf","chaseStack":16,"oneIn":21889.792262348856,"per1k":0.038251870550650525,"p100k":0.9896248253518132,"orbChaos":10.0,"orbDiv":0.05115,"listed":49,"breakEven":1337.1895090011521,"pool":[{"name":"The Adventuring Spirit","w":9262.0,"chaos":0.1667},{"name":"The Explorer","w":7245.0,"chaos":0},{"name":"Mawr Blaidd","w":364.65441176470586,"chaos":163.7},{"name":"Avian Pursuit","w":128.66666666666666,"chaos":23.84}],"poolWeight28":17000.32107843137,"listPer1k":0.04120684860524923,"relBest":0.10667741650809115},{"map":"Pier","full":"Pier Map","vpr":0.005990985386791998,"vpr326":0.006049253839700264,"poolWeight":10088.0,"chase":"Fire Of Unknown Origin","chaseChaos":2434,"chaseDiv":12.449910000000001,"chaseReward":"Nimis","chaseStack":7,"oneIn":514492.5806451613,"per1k":0.02419842475549038,"p100k":0.17664371552084668,"orbChaos":380.0,"orbDiv":1.9437,"listed":44,"breakEven":80323.41028971292,"pool":[{"name":"Lucky Connections","w":6843.0,"chaos":0.04225},{"name":"The Drunken Aristocrat","w":2138.0,"chaos":3},{"name":"The Pact","w":429.5,"chaos":7.79},{"name":"Fire Of Unknown Origin","w":15.5,"chaos":2434}],"poolWeight28":9426.0,"listPer1k":0.030643890253441067,"relBest":0.0793317410732093},{"map":"Tower","full":"Tower Map","vpr":0.0057083649872124165,"vpr326":0.005939060971584526,"poolWeight":21003.0,"chase":"Thunderous Skies","chaseChaos":4.6,"chaseDiv":0.023528999999999998,"chaseReward":"Storm Cloud","chaseStack":5,"oneIn":805.8349475383374,"per1k":0.02919828690959151,"p100k":1.0,"orbChaos":5.0,"orbDiv":0.025575,"listed":75,"breakEven":875.907551672106,"pool":[{"name":"Thunderous Skies","w":9912.0,"chaos":4.6},{"name":"The Tower","w":6615.0,"chaos":0},{"name":"The Aesthete","w":5700.0,"chaos":0},{"name":"Energy Sword","w":0,"chaos":16.43}],"poolWeight28":22227.0,"listPer1k":0.02919828690959151,"relBest":0.07558932360531091},{"map":"Dunes","full":"Dunes Map","vpr":0.005573355752944753,"vpr326":0.005865508704097802,"poolWeight":7530.0,"chase":"The Fortunate","chaseChaos":31.12,"chaseDiv":0.1591788,"chaseReward":"2x Divine Orb","chaseStack":12,"oneIn":6704.760695956485,"per1k":0.02374116053030763,"p100k":0.9999996668841189,"orbChaos":5.0,"orbDiv":0.025575,"listed":1729,"breakEven":1077.243042409461,"pool":[{"name":"Acclimatisation","w":3547.0,"chaos":1.17},{"name":"Earth Drinker","w":1382.0,"chaos":1.41},{"name":"The Fortunate","w":1189.0,"chaos":31.12},{"name":"Baited Expectations","w":633.4674922600618,"chaos":2.1}],"poolWeight28":6751.467492260062,"listPer1k":0.028507714676312412,"relBest":0.07380155132347103},{"map":"Residence","full":"Residence Map","vpr":0.005641344195772891,"vpr326":0.005482332352129346,"poolWeight":66760.0,"chase":"Emperor's Luck","chaseChaos":0.6615,"chaseDiv":0.0033835725,"chaseReward":"5x Currency","chaseStack":5,"oneIn":155.59335231564876,"per1k":0.021746253613302333,"p100k":1.0,"orbChaos":5.0,"orbDiv":0.025575,"listed":69,"breakEven":1176.0646433533543,"pool":[{"name":"Emperor's Luck","w":51627.00000000001,"chaos":0.6615},{"name":"Prosperity","w":11383.0,"chaos":0.1429},{"name":"The Surveyor","w":4561.0,"chaos":0},{"name":"Squandered Prosperity","w":38.0,"chaos":251.0}],"poolWeight28":67609.0,"listPer1k":0.028855475561378338,"relBest":0.07470184421256798},{"map":"Ghetto","full":"Ghetto Map","vpr":0.0054995242337469025,"vpr326":0.005442891043590853,"poolWeight":7690.5,"chase":"Fire Of Unknown Origin","chaseChaos":2434,"chaseDiv":12.449910000000001,"chaseReward":"Nimis","chaseStack":7,"oneIn":514889.6021505376,"per1k":0.02417976581387642,"p100k":0.1765203081376897,"orbChaos":350.0,"orbDiv":1.7902500000000001,"listed":24,"breakEven":74039.17861655225,"pool":[{"name":"The Saint's Treasure","w":9568.0,"chaos":0.09602},{"name":"The Trial","w":5259.0,"chaos":0.8571},{"name":"The Tyrant","w":737.3333333333333,"chaos":1},{"name":"Fire Of Unknown Origin","w":15.5,"chaos":2434}],"poolWeight28":15579.833333333332,"listPer1k":0.02813006645561541,"relBest":0.07282388528259592},{"map":"Fields","full":"Fields Map","vpr":0.00474820690750372,"vpr326":0.004886489763525664,"poolWeight":21598.5,"chase":"The Fortunate","chaseChaos":31.12,"chaseDiv":0.1591788,"chaseReward":"2x Divine Orb","chaseStack":12,"oneIn":6717.356962633666,"per1k":0.023696641534082026,"p100k":0.9999996574360558,"orbChaos":105.0,"orbDiv":0.537075,"listed":84,"breakEven":22664.60414770356,"pool":[{"name":"The Scarred Meadow","w":18391.0,"chaos":0.002821},{"name":"The Fox","w":2107.0,"chaos":0.1068},{"name":"The Fortunate","w":1189.0,"chaos":31.12},{"name":"Tranquillity","w":41.42857142857143,"chaos":15.57}],"poolWeight28":21728.428571428572,"listPer1k":0.02428707833188153,"relBest":0.06287505253786177},{"map":"Lava Lake","full":"Lava Lake Map","vpr":0.004715935607977471,"vpr326":0.004782100628894589,"poolWeight":20390.0,"chase":"The Standoff","chaseChaos":4,"chaseDiv":0.02046,"chaseReward":"Rustic Sash","chaseStack":3,"oneIn":1429.7828111011638,"per1k":0.01430986569508588,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":49,"breakEven":1429.7828111011638,"pool":[{"name":"The Wrath","w":7622.0,"chaos":1.14},{"name":"The Battle Born","w":5628.0,"chaos":0.9741},{"name":"The Standoff","w":5585.0,"chaos":4},{"name":"Heterochromia","w":1293.0,"chaos":0.8871}],"poolWeight28":20128.0,"listPer1k":0.024122010634804767,"relBest":0.062447720769742865},{"map":"Vaal Pyramid","full":"Vaal Pyramid Map","vpr":0.0009938521598937633,"vpr326":0.004434282310741282,"poolWeight":23102.0,"chase":"Unrequited Love","chaseChaos":8407,"chaseDiv":43.001805,"chaseReward":"19x Mirror Shard","chaseStack":16,"oneIn":10986810.625,"per1k":0.003913947957030523,"p100k":0.009060526285276649,"orbChaos":782.0136852394917,"orbDiv":4.0,"listed":78,"breakEven":1021985.9957041341,"pool":[{"name":"The Catalyst","w":24986.0,"chaos":0.01556},{"name":"The Queen","w":186.0,"chaos":0},{"name":"The Damned","w":26.0,"chaos":55.32},{"name":"Unrequited Love","w":0.7272727272727273,"chaos":8407}],"poolWeight28":25198.727272727272,"listPer1k":0.0050835537978566,"relBest":0.013160443086301795},{"map":"Desert Spring","full":"Desert Spring Map","vpr":0.0042465991126652,"vpr326":0.004349284645324753,"poolWeight":34214.5,"chase":"More is Never Enough","chaseChaos":1.21,"chaseDiv":0.00618915,"chaseReward":"4x Scarab","chaseStack":7,"oneIn":359.0116057884039,"per1k":0.01723941482729612,"p100k":1.0,"orbChaos":5.0,"orbDiv":0.025575,"listed":55,"breakEven":1483.5190321834875,"pool":[{"name":"More is Never Enough","w":22281.0,"chaos":1.21},{"name":"Imperial Legacy","w":11619.0,"chaos":0.5777},{"name":"The Tumbleweed","w":28.16,"chaos":10.5},{"name":"Ambitious Obsession","w":0.42857142857142855,"chaos":2.67}],"poolWeight28":33928.588571428576,"listPer1k":0.0217213544612825,"relBest":0.05623283641959793},{"map":"Plaza","full":"Plaza Map","vpr":0.004421714563675537,"vpr326":0.004268536868852832,"poolWeight":92975.0,"chase":"Emperor's Luck","chaseChaos":0.6615,"chaseDiv":0.0033835725,"chaseReward":"5x Currency","chaseStack":5,"oneIn":156.13405776047415,"per1k":0.021670944498161645,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":99,"breakEven":708.0909649001096,"pool":[{"name":"Emperor's Luck","w":51627.00000000001,"chaos":0.6615},{"name":"The Flora's Gift","w":28972.0,"chaos":0},{"name":"Rain Tempter","w":13434.0,"chaos":0},{"name":"The Easy Stroll","w":1491.0,"chaos":1}],"poolWeight28":95524.0,"listPer1k":0.02261706999320037,"relBest":0.05855168928278429},{"map":"Temple","full":"Temple Map","vpr":0.00471866863184655,"vpr326":0.004233138809960087,"poolWeight":14380.5,"chase":"The Opulent","chaseChaos":1.84,"chaseDiv":0.009411600000000001,"chaseReward":"Ring, Item Level: 100","chaseStack":5,"oneIn":672.1496747752428,"per1k":0.014002238419808959,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":80,"breakEven":1461.194945163571,"pool":[{"name":"The Opulent","w":11876.0,"chaos":1.84},{"name":"The Innocent","w":2564.2113095238096,"chaos":2.11},{"name":"Demigod's Wager","w":1923.2926356589146,"chaos":1},{"name":"The Lord of Celebration","w":877.0336856010568,"chaos":9.67}],"poolWeight28":17240.53763078378,"listPer1k":0.024135990051895106,"relBest":0.06248391106698623},{"map":"City Square","full":"City Square Map","vpr":0.005232648868269959,"vpr326":0.0038429802770148552,"poolWeight":17431.5,"chase":"Home","chaseChaos":60.15,"chaseDiv":0.30766725,"chaseReward":"Exceptional Support Gem, Quality: +1-20%","chaseStack":3,"oneIn":27706.876957223565,"per1k":0.011104364106969007,"p100k":0.9729268349159798,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":2902,"breakEven":1381.889125048557,"pool":[{"name":"Assassin's Favour","w":10471.0,"chaos":0.68},{"name":"The Sigil","w":7323.0,"chaos":0},{"name":"Home","w":288.13953488372096,"chaos":60.15},{"name":"The Mayor","w":155.5,"chaos":111.4}],"poolWeight28":18237.63953488372,"listPer1k":0.02676499896120084,"relBest":0.06928996122404103},{"map":"Flooded Mine","full":"Flooded Mine Map","vpr":0.003962190084256737,"vpr326":0.0037920523238007702,"poolWeight":13110.5,"chase":"The Fathomless Depths","chaseChaos":7.71,"chaseDiv":0.039436650000000004,"chaseReward":"Lightpoacher","chaseStack":8,"oneIn":3940.133515946502,"per1k":0.01000896285376931,"p100k":0.9999999999905012,"orbChaos":4.0,"orbDiv":0.02046,"listed":39,"breakEven":2044.167842254994,"pool":[{"name":"Glimmer of Hope","w":10190.0,"chaos":0.95},{"name":"The Fathomless Depths","w":2025.0,"chaos":7.71},{"name":"The Primordial","w":880.0,"chaos":2.46},{"name":"Underground Forest","w":466.3697916666667,"chaos":8.91}],"poolWeight28":13561.369791666666,"listPer1k":0.02026660228097321,"relBest":0.05246673419368932},{"map":"Colonnade","full":"Colonnade Map","vpr":0.003615977767120074,"vpr326":0.0036709801177686155,"poolWeight":9751.0,"chase":"The Dungeon Master","chaseChaos":25.3,"chaseDiv":0.1294095,"chaseReward":"Belt, Double-Influenced Item","chaseStack":7,"oneIn":18568.693861498286,"per1k":0.006969230090454952,"p100k":0.9954170317692369,"orbChaos":95.0,"orbDiv":0.485925,"listed":48,"breakEven":69724.3445392228,"pool":[{"name":"Struck by Lightning","w":7686.0,"chaos":1},{"name":"The Traitor","w":1023.0,"chaos":0.8744},{"name":"The Patient","w":906.5135135135135,"chaos":10.36},{"name":"The Dungeon Master","w":429.5,"chaos":25.3}],"poolWeight28":10045.013513513513,"listPer1k":0.018495726278819177,"relBest":0.047882241973095103},{"map":"Sulphur Vents","full":"Sulphur Vents Map","vpr":0.0033690113855621433,"vpr326":0.0034688379021797625,"poolWeight":7609.5,"chase":"The Standoff","chaseChaos":4,"chaseDiv":0.02046,"chaseReward":"Rustic Sash","chaseStack":3,"oneIn":1427.5169019142288,"per1k":0.014332579861271108,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":44,"breakEven":1070.6376764356717,"pool":[{"name":"The Standoff","w":5585.0,"chaos":4},{"name":"Vile Power","w":1500.0,"chaos":1.75},{"name":"The Darkest Dream","w":282.05572755417955,"chaos":3},{"name":"The Bitter Blossom","w":105.84146341463415,"chaos":9.91}],"poolWeight28":7472.897190968813,"listPer1k":0.017232493237150363,"relBest":0.04461194973056432},{"map":"Vault","full":"Vault Map","vpr":0.0033745016818294464,"vpr326":0.0034241484164995576,"poolWeight":17138.0,"chase":"Chaotic Disposition","chaseChaos":4.27,"chaseDiv":0.021841049999999997,"chaseReward":"5x Chaos Orb","chaseStack":1,"oneIn":2102.3025210084033,"per1k":0.010389108980149815,"p100k":1.0,"orbChaos":7.0,"orbDiv":0.035805000000000003,"listed":52,"breakEven":3446.397575423613,"pool":[{"name":"The Hoarder","w":25127.000000000004,"chaos":0.01634},{"name":"The Cache","w":6675.0,"chaos":0.2477},{"name":"The Gambler","w":4749.0,"chaos":1.83},{"name":"Chaotic Disposition","w":3808.0,"chaos":4.27}],"poolWeight28":40359.0,"listPer1k":0.01726057610255762,"relBest":0.04468465142048217},{"map":"Geode","full":"Geode Map","vpr":0.0034216493902171547,"vpr326":0.003383894408912672,"poolWeight":13722.0,"chase":"The Endurance","chaseChaos":3.42,"chaseDiv":0.0174933,"chaseReward":"Vivid Crimson Jewel","chaseStack":4,"oneIn":1517.2219053051913,"per1k":0.011529822986889449,"p100k":1.0,"orbChaos":10.0,"orbDiv":0.05115,"listed":27,"breakEven":4436.321360541495,"pool":[{"name":"Time-Lost Relic","w":6599.999999999999,"chaos":0.968},{"name":"The Endurance","w":5258.999999999999,"chaos":3.42},{"name":"The Rite of Elements","w":1994.0,"chaos":1.38},{"name":"Terrible Secret of Space","w":8.0,"chaos":21.91}],"poolWeight28":13860.999999999998,"listPer1k":0.017501736630960746,"relBest":0.04530897439116657},{"map":"Alleyways","full":"Alleyways Map","vpr":0.0015974126838352453,"vpr326":0.003377881772434945,"poolWeight":5927.0,"chase":"The Side Quest","chaseChaos":36,"chaseDiv":0.18414,"chaseReward":"Incarnation Echo","chaseStack":5,"oneIn":23941.735310690747,"per1k":0.007691171822360581,"p100k":0.9846525613333919,"orbChaos":4.0,"orbDiv":0.02046,"listed":63,"breakEven":2660.1928122989716,"pool":[{"name":"The Ruthless Ceinture","w":2962.0,"chaos":0},{"name":"The Gentleman","w":1319.0,"chaos":0},{"name":"The Enthusiasts","w":501.55421686746985,"chaos":1.49},{"name":"The Side Quest","w":332.9050445103858,"chaos":36}],"poolWeight28":5115.459261377856,"listPer1k":0.008170765877817279,"relBest":0.021152702141531334},{"map":"Arcade","full":"Arcade Map","vpr":0.002714239893656972,"vpr326":0.003358021498545746,"poolWeight":213.5,"chase":"The Mayor","chaseChaos":111.4,"chaseDiv":0.5698110000000001,"chaseReward":"The Light of Meaning","chaseStack":5,"oneIn":51224.48836012862,"per1k":0.011123800710199408,"p100k":0.8580373507993306,"orbChaos":485.0,"orbDiv":2.480775,"listed":64,"breakEven":223015.05255531758,"pool":[{"name":"The Mayor","w":155.5,"chaos":111.4},{"name":"Deadly Joy","w":32.0,"chaos":8.38},{"name":"I See Brothers","w":11.44,"chaos":352.2},{"name":"The Miracle","w":0,"chaos":4522}],"poolWeight28":198.94,"listPer1k":0.013883337056055411,"relBest":0.03594156262321826},{"map":"Mineral Pools","full":"Mineral Pools Map","vpr":0.0031696665198152544,"vpr326":0.0032315369576062345,"poolWeight":12851.0,"chase":"Chaotic Disposition","chaseChaos":4.27,"chaseDiv":0.021841049999999997,"chaseReward":"5x Chaos Orb","chaseStack":1,"oneIn":2101.177783613445,"per1k":0.010394670156106175,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":111,"breakEven":1476.2373186979712,"pool":[{"name":"The Hoarder","w":25127.000000000004,"chaos":0.01634},{"name":"The Gambler","w":4749.0,"chaos":1.83},{"name":"Chaotic Disposition","w":3808.0,"chaos":4.27},{"name":"Lysah's Respite","w":2392.0,"chaos":0}],"poolWeight28":36076.0,"listPer1k":0.016212844248855027,"relBest":0.04197225454643468},{"map":"Grotto","full":"Grotto Map","vpr":0.002441518853120458,"vpr326":0.002989721771767664,"poolWeight":3285.0,"chase":"Lachrymal Necrosis","chaseChaos":21.18,"chaseDiv":0.10833570000000001,"chaseReward":"Jewel, Implicit Modifier: , Corrupted Blood cannot be inflicted on you, Corrupted","chaseStack":3,"oneIn":12856.411608750292,"per1k":0.008426589261210716,"p100k":0.9995812431693999,"orbChaos":5.0,"orbDiv":0.025575,"listed":99,"breakEven":3035.035790545395,"pool":[{"name":"The Rite of Elements","w":1994.0,"chaos":1.38},{"name":"Lachrymal Necrosis","w":619.786350148368,"chaos":21.18},{"name":"The Tinkerer's Table","w":269.39302325581394,"chaos":5.94},{"name":"A Stone Perfected","w":136.24761904761905,"chaos":14.5}],"poolWeight28":3019.426992451801,"listPer1k":0.012488368933711143,"relBest":0.03233023100141904},{"map":"Infested Valley","full":"Infested Valley Map","vpr":0.0028875153242508495,"vpr326":0.002959898775862784,"poolWeight":4036.5,"chase":"The Feast","chaseChaos":8.1,"chaseDiv":0.041431499999999996,"chaseReward":"Romira's Banquet, Corrupted","chaseStack":5,"oneIn":3764.344836250027,"per1k":0.011006297723051672,"p100k":0.9999999999970963,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":125,"breakEven":1394.201791203714,"pool":[{"name":"The Feast","w":2117.0,"chaos":8.1},{"name":"Death","w":1223.0,"chaos":4},{"name":"The Throne","w":290.27272727272725,"chaos":2.04},{"name":"The Offspring","w":278.7456140350877,"chaos":1.36}],"poolWeight28":3909.018341307815,"listPer1k":0.014769640883543095,"relBest":0.038236050208604114},{"map":"Phantasmagoria","full":"Phantasmagoria Map","vpr":0.0028815574513761442,"vpr326":0.002863178109636693,"poolWeight":23895.5,"chase":"Doedre's Madness","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Doedre Item","chaseStack":9,"oneIn":632.1080784664902,"per1k":0.008091970620608293,"p100k":1.0,"orbChaos":19.0,"orbDiv":0.09718500000000001,"listed":66,"breakEven":12010.053490863316,"pool":[{"name":"Doedre's Madness","w":12638.0,"chaos":1},{"name":"Her Mask","w":9636.0,"chaos":0.02229},{"name":"Immortal Resolve","w":1080.762326169406,"chaos":4.09},{"name":"The Soul","w":18.133333333333333,"chaos":316.9}],"poolWeight28":23372.89565950274,"listPer1k":0.014739166363788978,"relBest":0.03815715693851115},{"map":"Plateau","full":"Plateau Map","vpr":0.001881717506172978,"vpr326":0.002519872698161175,"poolWeight":137791.0,"chase":"Rain of Chaos","chaseChaos":0.08813,"chaseDiv":0.00045078495,"chaseReward":"Chaos Orb","chaseStack":8,"oneIn":66.75702758923669,"per1k":0.006752621653164806,"p100k":1.0,"orbChaos":25.0,"orbDiv":0.127875,"listed":44,"breakEven":18937.089410313365,"pool":[{"name":"Rain of Chaos","w":121400.0,"chaos":0.08813},{"name":"The Harvester","w":17171.0,"chaos":0.0005911},{"name":"The Wind","w":511.70933333333335,"chaos":1},{"name":"I See Brothers","w":11.44,"chaos":352.2}],"poolWeight28":139094.14933333333,"listPer1k":0.009624985044074783,"relBest":0.024917424486086914},{"map":"Waterways","full":"Waterways Map","vpr":0.001978223614568072,"vpr326":0.0024976465274016762,"poolWeight":1210.5,"chase":"Lachrymal Necrosis","chaseChaos":21.18,"chaseDiv":0.10833570000000001,"chaseReward":"Jewel, Implicit Modifier: , Corrupted Blood cannot be inflicted on you, Corrupted","chaseStack":3,"oneIn":12853.243076923362,"per1k":0.008428666551440648,"p100k":0.9995820453482085,"orbChaos":5.0,"orbDiv":0.025575,"listed":59,"breakEven":3034.287789641964,"pool":[{"name":"Lachrymal Necrosis","w":619.786350148368,"chaos":21.18},{"name":"Desperate Crusade","w":291.58024691358025,"chaos":1.65},{"name":"A Stone Perfected","w":136.24761904761905,"chaos":14.5},{"name":"Terrible Secret of Space","w":8.0,"chaos":21.91}],"poolWeight28":1055.6142161095672,"listPer1k":0.010118613788515689,"relBest":0.026195344078423333},{"map":"Stagnation","full":"Stagnation Map","vpr":0.002784316529874993,"vpr326":0.0024843478262505103,"poolWeight":9801.5,"chase":"The Coming Storm","chaseChaos":4.52,"chaseDiv":0.0231198,"chaseReward":"Lightning Coil","chaseStack":8,"oneIn":3458.688356935341,"per1k":0.006684557154055328,"p100k":0.9999999999997224,"orbChaos":5.0,"orbDiv":0.025575,"listed":66,"breakEven":3825.9826957249343,"pool":[{"name":"Struck by Lightning","w":7686.0,"chaos":1},{"name":"The Coming Storm","w":2306.0,"chaos":4.52},{"name":"The Mind's Eyes","w":405.6844262295082,"chaos":2.54},{"name":"Avian Pursuit","w":128.66666666666666,"chaos":23.84}],"poolWeight28":10526.351092896175,"listPer1k":0.01424177905031059,"relBest":0.036869507059869},{"map":"Factory","full":"Factory Map","vpr":0.00222573049823231,"vpr326":0.002416235967818357,"poolWeight":17913.5,"chase":"Gift of the Gemling Queen","chaseChaos":9,"chaseDiv":0.046035,"chaseReward":"Level 20 Support Gem","chaseStack":9,"oneIn":4306.292340884574,"per1k":0.010690170651661739,"p100k":0.9999999999177973,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":51,"breakEven":1435.430780294858,"pool":[{"name":"Rats","w":15555.0,"chaos":0.04871},{"name":"Gift of the Gemling Queen","w":1854.0,"chaos":9},{"name":"Ever-Changing","w":1223.0,"chaos":0},{"name":"Who Asked","w":25.0,"chaos":13.05}],"poolWeight28":18657.0,"listPer1k":0.011384611498458265,"relBest":0.029472793569783606},{"map":"Ivory Temple","full":"Ivory Temple Map","vpr":0.0020491207896669397,"vpr326":0.002320324423223792,"poolWeight":3024.5,"chase":"The Lord of Celebration","chaseChaos":9.67,"chaseDiv":0.04946205,"chaseReward":"Sceptre of Celebration, Shaper Item","chaseStack":4,"oneIn":9085.180369082327,"per1k":0.005444256249256618,"p100k":0.9999834137434513,"orbChaos":5.0,"orbDiv":0.025575,"listed":84,"breakEven":4697.6113594014105,"pool":[{"name":"The Lord of Celebration","w":877.0336856010568,"chaos":9.67},{"name":"The Conduit","w":782.2418032786885,"chaos":0.3548},{"name":"Light and Truth","w":703.3976221928666,"chaos":8.77},{"name":"The Unexpected Prize","w":437.55033557046977,"chaos":3.2}],"poolWeight28":2800.223446643082,"listPer1k":0.010481252839146398,"relBest":0.027134153969391377},{"map":"Lookout","full":"Lookout Map","vpr":0.00250462495369563,"vpr326":0.0022440787859868737,"poolWeight":20932.0,"chase":"The Coming Storm","chaseChaos":4.52,"chaseDiv":0.0231198,"chaseReward":"Lightning Coil","chaseStack":8,"oneIn":3463.9666088464874,"per1k":0.006674371496813871,"p100k":0.9999999999997099,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":36,"breakEven":2299.0928819777573,"pool":[{"name":"The Blazing Fire","w":11747.0,"chaos":0},{"name":"The Wrath","w":7622.0,"chaos":1.14},{"name":"The Coming Storm","w":2306.0,"chaos":4.52},{"name":"The Traitor","w":1023.0,"chaos":0.8744}],"poolWeight28":22698.0,"listPer1k":0.012811156638153147,"relBest":0.033165872637602394},{"map":"Core","full":"Core Map","vpr":0.00250966138654893,"vpr326":0.002197846860479223,"poolWeight":1715.5,"chase":"The Nurse","chaseChaos":89.34,"chaseDiv":0.45697410000000005,"chaseReward":"The Doctor","chaseStack":8,"oneIn":49825.945961168065,"per1k":0.009171408413523019,"p100k":0.8656069390499215,"orbChaos":280.0,"orbDiv":1.4322,"listed":32,"breakEven":156159.22172741275,"pool":[{"name":"Brush, Paint and Palette","w":773.8961424332344,"chaos":6.14},{"name":"The Hunger","w":591.3217993079585,"chaos":1.36},{"name":"The Nurse","w":159.89204545454544,"chaos":89.34},{"name":"Draped in Dreams","w":38.306451612903224,"chaos":4.0}],"poolWeight28":1563.4164388086417,"listPer1k":0.012836917992197777,"relBest":0.033232564335420836},{"map":"Jungle Valley","full":"Jungle Valley Map","vpr":0.0019267641350597608,"vpr326":0.002180543463954352,"poolWeight":19902.0,"chase":"Alivia's Grace","chaseChaos":3.86,"chaseDiv":0.019743899999999998,"chaseReward":"Queen of the Forest","chaseStack":6,"oneIn":4494.962939502002,"per1k":0.0043924500080944895,"p100k":0.9999999997821304,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":1583,"breakEven":3493.4945125663235,"pool":[{"name":"The Adventuring Spirit","w":9262.0,"chaos":0.1667},{"name":"The Web","w":6721.0,"chaos":1},{"name":"Alivia's Grace","w":1776.0,"chaos":3.86},{"name":"Poisoned Faith","w":86.18055555555556,"chaos":3.03}],"poolWeight28":17845.180555555555,"listPer1k":0.009855398550830676,"relBest":0.02551392527324386},{"map":"Malformation","full":"Malformation Map","vpr":0.0015824162638748188,"vpr326":0.002097163295892789,"poolWeight":5784.5,"chase":"The Prince of Darkness","chaseChaos":34.55,"chaseDiv":0.17672325,"chaseReward":"Elegant Hubris","chaseStack":6,"oneIn":40542.95424414544,"per1k":0.004358913978882522,"p100k":0.91512025720966,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":53,"breakEven":3520.3722932687792,"pool":[{"name":"The Jeweller's Boon","w":3474.0,"chaos":0},{"name":"The Insatiable","w":1164.0,"chaos":5},{"name":"The Prince of Darkness","w":196.58290155440415,"chaos":34.55},{"name":"Last Stand","w":8.0,"chaos":0}],"poolWeight28":4842.582901554404,"listPer1k":0.008094059189719699,"relBest":0.020954121769770035},{"map":"Arid Lake","full":"Arid Lake Map","vpr":0.00180729013311361,"vpr326":0.002078120596150239,"poolWeight":10767.0,"chase":"The Inoculated","chaseChaos":1.83,"chaseDiv":0.009360450000000001,"chaseReward":"Seraphim's Armour","chaseStack":4,"oneIn":1361.070224343101,"per1k":0.006877271894268111,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":82,"breakEven":2231.2626628575426,"pool":[{"name":"The Inoculated","w":5859.0,"chaos":1.83},{"name":"Azure Rage","w":2951.0,"chaos":0.5},{"name":"The Mind's Eyes","w":405.6844262295082,"chaos":2.54},{"name":"The Eye of the Dragon","w":85.76,"chaos":13.81}],"poolWeight28":9301.44442622951,"listPer1k":0.009244289030876115,"relBest":0.02393186823663884},{"map":"Belfry","full":"Belfry Map","vpr":0.002056765895379191,"vpr326":0.001982482673756227,"poolWeight":1246.5,"chase":"A Modest Request","chaseChaos":68.01,"chaseDiv":0.34787115,"chaseReward":"Megalomaniac, Corrupted","chaseStack":3,"oneIn":70821.2132802182,"per1k":0.004911962587022884,"p100k":0.756346052797586,"orbChaos":10.0,"orbDiv":0.05115,"listed":101,"breakEven":10413.352930483486,"pool":[{"name":"Demigod's Wager","w":1923.2926356589146,"chaos":1},{"name":"A Modest Request","w":112.5,"chaos":68.01},{"name":"The Enlightened","w":77.70138888888889,"chaos":59.17},{"name":"The Life Thief","w":64.0,"chaos":34.61}],"poolWeight28":2177.4940245478033,"listPer1k":0.01052035755486456,"relBest":0.027235389326796644},{"map":"Courthouse","full":"Courthouse Map","vpr":0.0015810811529136585,"vpr326":0.0019526139801070844,"poolWeight":10645.5,"chase":"The Oath","chaseChaos":6.56,"chaseDiv":0.0335544,"chaseReward":"Death's Oath","chaseStack":6,"oneIn":4232.681313448947,"per1k":0.007927457210960828,"p100k":0.9999999999451098,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":120,"breakEven":1935.6774299309209,"pool":[{"name":"Thirst for Knowledge","w":6904.0,"chaos":0},{"name":"The Oath","w":1883.9999999999998,"chaos":6.56},{"name":"Checkmate","w":307.59453781512605,"chaos":0.25},{"name":"Sambodhi's Wisdom","w":67.0,"chaos":2.57}],"poolWeight28":9162.594537815126,"listPer1k":0.008087230097153364,"relBest":0.02093644242818655},{"map":"Silo","full":"Silo Map","vpr":0.0020669815606135463,"vpr326":0.0019464824834318408,"poolWeight":10254.5,"chase":"The Tireless Extractor","chaseChaos":1.58,"chaseDiv":0.0080817,"chaseReward":"10x Oil","chaseStack":8,"oneIn":821.85332547867,"per1k":0.009833506477926577,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":71,"breakEven":1560.48099774431,"pool":[{"name":"The Tireless Extractor","w":9705.0,"chaos":1.58},{"name":"Haunting Shadows","w":1142.5237704918034,"chaos":1},{"name":"Further Invention","w":20.0,"chaos":0},{"name":"Burning Blood","w":10.0,"chaos":1}],"poolWeight28":10877.523770491804,"listPer1k":0.01057261068253829,"relBest":0.02737066365262778},{"map":"Chateau","full":"Chateau Map","vpr":0.002011361501346769,"vpr326":0.0018547969866686662,"poolWeight":3048.5,"chase":"Squandered Prosperity","chaseChaos":251.0,"chaseDiv":1.283865,"chaseReward":"The Light of Meaning, Corrupted","chaseStack":5,"oneIn":209703.46374920095,"per1k":0.0061222880015728495,"p100k":0.37927296127147636,"orbChaos":20.0,"orbDiv":0.1023,"listed":133,"breakEven":16709.439342565813,"pool":[{"name":"The Scavenger","w":2360.0,"chaos":2.75},{"name":"The Bear Woman","w":1124.6224696356276,"chaos":0},{"name":"Squandered Prosperity","w":38.0,"chaos":251.0},{"name":"The Slumbering Beast","w":0,"chaos":3398}],"poolWeight28":3522.6224696356276,"listPer1k":0.010288114079388722,"relBest":0.026634151066575344},{"map":"Frozen Cabins","full":"Frozen Cabins Map","vpr":0.001995120610753137,"vpr326":0.0017857413954439367,"poolWeight":16638.0,"chase":"The Pack Leader","chaseChaos":5,"chaseDiv":0.025575,"chaseReward":"Alpha's Howl","chaseStack":6,"oneIn":4085.0184248611313,"per1k":0.006260681676330361,"p100k":0.9999999999766329,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":65,"breakEven":2451.011054916679,"pool":[{"name":"Hunter's Resolve","w":8709.0,"chaos":0.2006},{"name":"Mitts","w":5801.0,"chaos":0.749},{"name":"The Pack Leader","w":1953.9999999999998,"chaos":5},{"name":"The Whiteout","w":453.00217864923746,"chaos":0.1398}],"poolWeight28":16917.002178649236,"listPer1k":0.010205041924002295,"relBest":0.026419091599027174},{"map":"Cells","full":"Cells Map","vpr":0.0017729579326282985,"vpr326":0.001725960312532288,"poolWeight":9903.0,"chase":"The Dungeon Master","chaseChaos":25.3,"chaseDiv":0.1294095,"chaseReward":"Belt, Double-Influenced Item","chaseStack":7,"oneIn":18570.750279060074,"per1k":0.006968458358191323,"p100k":0.9954142979056122,"orbChaos":24.0,"orbDiv":0.12276000000000001,"listed":26,"breakEven":17616.52200385145,"pool":[{"name":"The Chains that Bind","w":9826.0,"chaos":0.3333},{"name":"The Offering","w":504.86653771760155,"chaos":0},{"name":"The Dungeon Master","w":429.5,"chaos":25.3},{"name":"Harmony of Souls","w":167.8783185840708,"chaos":0}],"poolWeight28":10928.244856301673,"listPer1k":0.009068679825393746,"relBest":0.02347724632329235},{"map":"Marshes","full":"Marshes Map","vpr":0.0017605700139581675,"vpr326":0.001670024729710627,"poolWeight":24977.5,"chase":"Glimmer of Hope","chaseChaos":0.95,"chaseDiv":0.00485925,"chaseReward":"Gold Ring","chaseStack":8,"oneIn":784.3250648568292,"per1k":0.006195454178028862,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":52,"breakEven":2476.8159942847237,"pool":[{"name":"Glimmer of Hope","w":10190.0,"chaos":0.95},{"name":"The Warden","w":8478.0,"chaos":0.5},{"name":"The Survivalist","w":7941.000000000001,"chaos":0},{"name":"Man With Bear","w":454.41089108910893,"chaos":0.3333}],"poolWeight28":27063.41089108911,"listPer1k":0.009005315621396026,"relBest":0.023313207339231156},{"map":"Pit","full":"Pit Map","vpr":0.0017376031822833877,"vpr326":0.0016659883088978608,"poolWeight":29589.0,"chase":"The Deceiver","chaseChaos":4.33,"chaseDiv":0.02214795,"chaseReward":"Belt of the Deceiver, Corrupted","chaseStack":4,"oneIn":4525.468729617382,"per1k":0.0048940676255368925,"p100k":0.9999999997468803,"orbChaos":5.0,"orbDiv":0.025575,"listed":33,"breakEven":5225.71446838035,"pool":[{"name":"The Sword King's Salute","w":13780.0,"chaos":0.25},{"name":"The Arena Champion","w":10524.0,"chaos":0},{"name":"The Deceiver","w":1766.0000000000002,"chaos":4.33},{"name":"Unchained","w":698.7765042979943,"chaos":4.0}],"poolWeight28":26768.776504297995,"listPer1k":0.008887840277379528,"relBest":0.023009083956170923},{"map":"Forbidden Woods","full":"Forbidden Woods Map","vpr":0.0016443498267480216,"vpr326":0.001660269255397876,"poolWeight":19552.0,"chase":"Alivia's Grace","chaseChaos":3.86,"chaseDiv":0.019743899999999998,"chaseReward":"Queen of the Forest","chaseStack":6,"oneIn":4496.653153153153,"per1k":0.0043907989625917975,"p100k":0.9999999997803009,"orbChaos":4.0,"orbDiv":0.02046,"listed":36,"breakEven":4659.744200158707,"pool":[{"name":"The Demoness","w":10366.0,"chaos":0.5714},{"name":"The Sigil","w":7323.0,"chaos":0},{"name":"Alivia's Grace","w":1776.0,"chaos":3.86},{"name":"Call to the First Ones","w":1382.0,"chaos":0.2557}],"poolWeight28":20847.0,"listPer1k":0.008410849363816131,"relBest":0.021774236835386845},{"map":"Burial Chambers","full":"Burial Chambers Map","vpr":0.001652186024038329,"vpr326":0.0016515402163639957,"poolWeight":18929.0,"chase":"The Doctor","chaseChaos":799.3,"chaseDiv":4.0884195,"chaseReward":"Headhunter","chaseStack":8,"oneIn":551860.5636520737,"per1k":0.007408428449650167,"p100k":0.165735844115509,"orbChaos":160.0,"orbDiv":0.8184,"listed":93,"breakEven":110468.77290670812,"pool":[{"name":"The Witch","w":15334.0,"chaos":0},{"name":"The Betrayal","w":2567.0,"chaos":0},{"name":"The Brawny Battle Mage","w":458.35416666666663,"chaos":3.55},{"name":"The Doctor","w":14.466666666666667,"chaos":799.3}],"poolWeight28":18373.82083333333,"listPer1k":0.008450931512956053,"relBest":0.021878002599163164},{"map":"Siege","full":"Siege Map","vpr":0.0030440015912765496,"vpr326":0.0016120521978199456,"poolWeight":6656.5,"chase":"Home","chaseChaos":60.15,"chaseDiv":0.30766725,"chaseReward":"Exceptional Support Gem, Quality: +1-20%","chaseStack":3,"oneIn":27666.807825338383,"per1k":0.01112044627418946,"p100k":0.9730679806552841,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":106,"breakEven":1379.8906646054056,"pool":[{"name":"The Trial","w":5259.0,"chaos":0.8571},{"name":"The Spark and the Flame","w":1144.998975409836,"chaos":2.12},{"name":"Home","w":288.13953488372096,"chaos":60.15},{"name":"The Silly Boy","w":0,"chaos":46.12}],"poolWeight28":6692.138510293557,"listPer1k":0.01557006813937955,"relBest":0.040308218176926175},{"map":"Orchard","full":"Orchard Map","vpr":0.002210158828939932,"vpr326":0.0015517446327864971,"poolWeight":9879.0,"chase":"Peaceful Moments","chaseChaos":21.44,"chaseDiv":0.1096656,"chaseReward":"Timeless Jewel","chaseStack":5,"oneIn":18235.92832050853,"per1k":0.006013710849952597,"p100k":0.9958459862835931,"orbChaos":4.0,"orbDiv":0.02046,"listed":59,"breakEven":3402.2254329306957,"pool":[{"name":"Boon of Justice","w":7829.0,"chaos":0},{"name":"The Wilted Rose","w":2962.0,"chaos":2.71},{"name":"Peaceful Moments","w":437.4146341463415,"chaos":21.44},{"name":"Brotherhood in Exile","w":224.5,"chaos":1}],"poolWeight28":11452.914634146342,"listPer1k":0.011304962410027753,"relBest":0.029266595831577796},{"map":"Museum","full":"Museum Map","vpr":0.00149071632874257,"vpr326":0.001498858300857757,"poolWeight":2958.5,"chase":"Temperance","chaseChaos":109.5,"chaseDiv":0.5600925,"chaseReward":"Relic, Item Level: 83","chaseStack":4,"oneIn":90546.54479237867,"per1k":0.006185686061067049,"p100k":0.6685917807448974,"orbChaos":10.0,"orbDiv":0.05115,"listed":43,"breakEven":8269.090848619058,"pool":[{"name":"Blind Venture","w":2117.0,"chaos":0.737},{"name":"A Dab of Ink","w":681.9417293233082,"chaos":1},{"name":"Temperance","w":88.0,"chaos":109.5},{"name":"One Last Score","w":0,"chaos":439.9}],"poolWeight28":2886.941729323308,"listPer1k":0.007625014021518246,"relBest":0.019739844811862608},{"map":"Fungal Hollow","full":"Fungal Hollow Map","vpr":0.001649037124102305,"vpr326":0.00133158141863454,"poolWeight":8543.0,"chase":"Treasure Hunter","chaseChaos":4.07,"chaseDiv":0.02081805,"chaseReward":"Vaults of Atziri, Corrupted","chaseStack":7,"oneIn":5621.579307964362,"per1k":0.003703238691395151,"p100k":0.9999999811846993,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":231,"breakEven":4143.670251570783,"pool":[{"name":"The Dragon","w":6585.0,"chaos":0.5},{"name":"The Mercenary","w":1603.0,"chaos":1.96},{"name":"Treasure Hunter","w":1418.6809523809525,"chaos":4.07},{"name":"The Shepherd's Sandals","w":411.80555555555554,"chaos":2.29}],"poolWeight28":10018.486507936508,"listPer1k":0.00843482488978329,"relBest":0.02183630533264323},{"map":"Desert","full":"Desert Map","vpr":0.0013179160750353006,"vpr326":0.0013004540991031384,"poolWeight":13115.5,"chase":"Imperial Legacy","chaseChaos":0.5777,"chaseDiv":0.0029549355,"chaseReward":"Six-Link Imperial Bow, Item Level: 100","chaseStack":22,"oneIn":686.7141787263787,"per1k":0.004303006391218543,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":134,"breakEven":3566.1113660708606,"pool":[{"name":"Imperial Legacy","w":11619.0,"chaos":0.5777},{"name":"Earth Drinker","w":1382.0,"chaos":1.41},{"name":"Baited Expectations","w":633.4674922600618,"chaos":2.1},{"name":"Gift of Asenath","w":88.57512953367875,"chaos":5.92}],"poolWeight28":13723.042621793742,"listPer1k":0.006741140723805562,"relBest":0.01745164944842332},{"map":"Overgrown Shrine","full":"Overgrown Shrine Map","vpr":0.0013804244593349235,"vpr326":0.0012797113193086414,"poolWeight":6921.0,"chase":"The Surgeon","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Surgeon's Flask","chaseStack":4,"oneIn":1747.883222112932,"per1k":0.0029263968755399586,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":48,"breakEven":6991.5328884517285,"pool":[{"name":"The Surgeon","w":4561.0,"chaos":1},{"name":"Emperor of Purity","w":1974.0,"chaos":2},{"name":"The Brittle Emperor","w":176.32954545454544,"chaos":1.14},{"name":"The Garish Power","w":175.04651162790697,"chaos":13.11}],"poolWeight28":6886.376057082452,"listPer1k":0.0070608711094981335,"relBest":0.018279376214222976},{"map":"Summit","full":"Summit Map","vpr":0.001491646426059005,"vpr326":0.001268348955717454,"poolWeight":8926.0,"chase":"The Pack Leader","chaseChaos":5,"chaseDiv":0.025575,"chaseReward":"Alpha's Howl","chaseStack":6,"oneIn":4081.2307407737767,"per1k":0.006266492052137963,"p100k":0.9999999999771578,"orbChaos":4.0,"orbDiv":0.02046,"listed":65,"breakEven":3264.984592619021,"pool":[{"name":"The Mountain","w":5273.0,"chaos":0.3333},{"name":"The Pack Leader","w":1953.9999999999998,"chaos":5},{"name":"The Wolverine","w":1920.888524590164,"chaos":0},{"name":"A Chilling Wind","w":367.9789473684211,"chaos":1}],"poolWeight28":9515.867471958585,"listPer1k":0.007629771469291812,"relBest":0.019752161022755555},{"map":"Terrace","full":"Terrace Map","vpr":0.0014558592707755308,"vpr326":0.0012528483249813415,"poolWeight":5045.5,"chase":"The Wilted Rose","chaseChaos":2.71,"chaseDiv":0.01386165,"chaseReward":"Level 21 Aura Gem, Corrupted","chaseStack":7,"oneIn":2690.987543031403,"per1k":0.005151138672453616,"p100k":0.9999999999999999,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":142,"breakEven":2978.95299966576,"pool":[{"name":"The Wilted Rose","w":2962.0,"chaos":2.71},{"name":"The Easy Stroll","w":1491.0,"chaos":1},{"name":"The Fox in the Brambles","w":1043.1024590163934,"chaos":2},{"name":"The Forbidden Fruit","w":0,"chaos":63.2}],"poolWeight28":5496.102459016393,"listPer1k":0.0074467201700168404,"relBest":0.019278272813487943},{"map":"Arsenal","full":"Arsenal Map","vpr":0.0014411263041843342,"vpr326":0.0012475230340962132,"poolWeight":25282.5,"chase":"Three Faces in the Dark","chaseChaos":0.2761,"chaseDiv":0.0014122515000000002,"chaseReward":"3x Chaos Orb","chaseStack":7,"oneIn":329.45497843974186,"per1k":0.004286629713984742,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":52,"breakEven":4772.980491702164,"pool":[{"name":"Three Faces in the Dark","w":24259.0,"chaos":0.2761},{"name":"Dying Anguish","w":2222.0,"chaos":0.9135},{"name":"Merciless Armament","w":550.3219696969696,"chaos":5.07},{"name":"Last Stand","w":8.0,"chaos":0}],"poolWeight28":27039.321969696968,"listPer1k":0.00737136104590287,"relBest":0.01908318105221778},{"map":"Primordial Pool","full":"Primordial Pool Map","vpr":0.0011011357458885693,"vpr326":0.0012215190242542363,"poolWeight":7810.5,"chase":"The Prince of Darkness","chaseChaos":34.55,"chaseDiv":0.17672325,"chaseReward":"Elegant Hubris","chaseStack":6,"oneIn":40563.159876313344,"per1k":0.004356742683234514,"p100k":0.915015906321341,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":130,"breakEven":3522.1267620532576,"pool":[{"name":"The Survivalist","w":7941.000000000001,"chaos":0},{"name":"The Hunger","w":591.3217993079585,"chaos":1.36},{"name":"The Prince of Darkness","w":196.58290155440415,"chaos":34.55},{"name":"The Eye of the Dragon","w":85.76,"chaos":13.81}],"poolWeight28":8814.664700862364,"listPer1k":0.005632309340220032,"relBest":0.01458107644059257},{"map":"Park","full":"Park Map","vpr":0.0011045860962400698,"vpr326":0.0011734060071651987,"poolWeight":16426.0,"chase":"The Poet","chaseChaos":2.22,"chaseDiv":0.0113553,"chaseReward":"Blood of Corruption, Corrupted","chaseStack":9,"oneIn":4170.398641588296,"per1k":0.0027228332291215534,"p100k":0.9999999999614291,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":210,"breakEven":5635.673839984184,"pool":[{"name":"The Sun","w":11256.0,"chaos":0.002246},{"name":"Forbidden Power","w":2076.0,"chaos":2},{"name":"The Poet","w":1914.0,"chaos":2.22},{"name":"Dialla's Subjugation","w":1688.0,"chaos":0.2314}],"poolWeight28":16934.0,"listPer1k":0.005649957882267957,"relBest":0.014626765468861703},{"map":"Toxic Sewer","full":"Toxic Sewer Map","vpr":0.0010852270392138178,"vpr326":0.0011358095959385218,"poolWeight":3318.5,"chase":"Death","chaseChaos":4,"chaseDiv":0.02046,"chaseReward":"Mon'tregul's Grasp","chaseStack":4,"oneIn":6515.525401709677,"per1k":0.0031401918860804816,"p100k":0.9999997839933046,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":950,"breakEven":4886.644051282259,"pool":[{"name":"Vile Power","w":1500.0,"chaos":1.75},{"name":"Death","w":1223.0,"chaos":4},{"name":"The Darkest Dream","w":282.05572755417955,"chaos":3},{"name":"Toxic Tidings","w":273.51056338028167,"chaos":1.04}],"poolWeight28":3278.5662909344614,"listPer1k":0.005550936305578678,"relBest":0.014370415703293254},{"map":"Sunken City","full":"Sunken City Map","vpr":0.0009978986015504417,"vpr326":0.0011046736212792462,"poolWeight":10073.5,"chase":"The Web","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Weapon of Crafting","chaseStack":8,"oneIn":1186.4523565273846,"per1k":0.004311171849302943,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":68,"breakEven":4745.809426109539,"pool":[{"name":"The Web","w":6721.0,"chaos":1},{"name":"The Fox","w":2107.0,"chaos":0.1068},{"name":"The Wedding Gift","w":108.85964912280701,"chaos":9.28},{"name":"Ambitious Obsession","w":0.42857142857142855,"chaos":2.67}],"poolWeight28":8937.288220551378,"listPer1k":0.005104251346930509,"relBest":0.013214025467337673},{"map":"Mausoleum","full":"Mausoleum Map","vpr":0.0012741964931075108,"vpr326":0.0010880263993229887,"poolWeight":9844.0,"chase":"The Forsaken","chaseChaos":2.89,"chaseDiv":0.014782350000000001,"chaseReward":"Umbilicus Immortalis","chaseStack":7,"oneIn":3711.419576013243,"per1k":0.003982936905204074,"p100k":0.9999999999980119,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":112,"breakEven":3852.6846809826047,"pool":[{"name":"The Lich","w":5231.0,"chaos":0},{"name":"The Forsaken","w":2149.0,"chaos":2.89},{"name":"No Traces","w":2056.0,"chaos":0.6603},{"name":"The Celestial Justicar","w":1195.6688524590165,"chaos":2.17}],"poolWeight28":10631.668852459017,"listPer1k":0.006517515062244917,"relBest":0.016872721220527645},{"map":"Foundry","full":"Foundry Map","vpr":0.0006110174268155107,"vpr326":0.0010106647008247388,"poolWeight":3556.5,"chase":"The Golden Era","chaseChaos":3.09,"chaseDiv":0.01580535,"chaseReward":"Flaring Eclipse Staff, Item Level: 100","chaseStack":7,"oneIn":6607.612374602398,"per1k":0.002391991101165504,"p100k":0.9999997324768353,"orbChaos":7.0,"orbDiv":0.035805000000000003,"listed":95,"breakEven":14968.701172238443,"pool":[{"name":"Ever-Changing","w":1223.0,"chaos":0},{"name":"The Golden Era","w":1206.0,"chaos":3.09},{"name":"Haunting Shadows","w":1142.5237704918034,"chaos":1},{"name":"The Fiend","w":0.0,"chaos":756.4}],"poolWeight28":3571.5237704918036,"listPer1k":0.0031253541381613373,"relBest":0.008091002258528737},{"map":"Primordial Blocks","full":"Primordial Blocks Map","vpr":0.0009135160831441949,"vpr326":0.0010042428500555264,"poolWeight":1723.5,"chase":"Costly Curio","chaseChaos":8.98,"chaseDiv":0.0459327,"chaseReward":"Item, Double-Influenced Item","chaseStack":6,"oneIn":14406.240867992767,"per1k":0.0031883890059100366,"p100k":0.9990331199081968,"orbChaos":20.0,"orbDiv":0.1023,"listed":81,"breakEven":32085.16897103066,"pool":[{"name":"The Primordial","w":880.0,"chaos":2.46},{"name":"Costly Curio","w":553.0,"chaos":8.98},{"name":"The Last Supper","w":9.200000000000001,"chaos":15.97},{"name":"Reflection of the Heart","w":0,"chaos":500.5}],"poolWeight28":1442.2,"listPer1k":0.004672634765282557,"relBest":0.012096644657818748},{"map":"Estuary","full":"Estuary Map","vpr":0.0008831820075222246,"vpr326":0.0010019776154711326,"poolWeight":2973.0,"chase":"Costly Curio","chaseChaos":8.98,"chaseDiv":0.0459327,"chaseReward":"Item, Double-Influenced Item","chaseStack":6,"oneIn":14408.664827980803,"per1k":0.0031878526253731245,"p100k":0.9990319901714554,"orbChaos":4.0,"orbDiv":0.02046,"listed":59,"breakEven":6418.113509122852,"pool":[{"name":"Hope","w":2005.0,"chaos":0},{"name":"Costly Curio","w":553.0,"chaos":8.98},{"name":"From Bone to Ashes","w":119.9344262295082,"chaos":9.7},{"name":"Pride Before the Fall","w":104.71544715447153,"chaos":8.67}],"poolWeight28":2782.64987338398,"listPer1k":0.004517475968476179,"relBest":0.01169496532168772},{"map":"Crater","full":"Crater Map","vpr":0.0007765799777136385,"vpr326":0.0009359224760605237,"poolWeight":3271.5,"chase":"The Lion","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Lioneye Item","chaseStack":5,"oneIn":2360.3674302264353,"per1k":0.002167035493922786,"p100k":1.0,"orbChaos":19.0,"orbDiv":0.09718500000000001,"listed":108,"breakEven":44846.98117430228,"pool":[{"name":"The Lion","w":3375.9999999999995,"chaos":1},{"name":"When Currents Blaze","w":14.444444444444445,"chaos":3.41},{"name":"The Demon","w":1.0,"chaos":2763},{"name":"Bound by Flame","w":0,"chaos":1.3}],"poolWeight28":3391.444444444444,"listPer1k":0.003972206586005261,"relBest":0.010283357033458906},{"map":"Relic Chambers","full":"Relic Chambers Map","vpr":0.0009232735316635995,"vpr326":0.0009313168644977192,"poolWeight":2911.5,"chase":"The Enlightened","chaseChaos":59.17,"chaseDiv":0.30265455,"chaseReward":"Level 3 Enlighten","chaseStack":6,"oneIn":102551.59933863617,"per1k":0.002951241637886142,"p100k":0.6228524818636199,"orbChaos":419.0,"orbDiv":2.143185,"listed":45,"breakEven":726197.7374157266,"pool":[{"name":"Dialla's Subjugation","w":1688.0,"chaos":0.2314},{"name":"The Union","w":1427.0,"chaos":1.66},{"name":"The Enlightened","w":77.70138888888889,"chaos":59.17},{"name":"Reflection of the Heart","w":0,"chaos":500.5}],"poolWeight28":3192.7013888888887,"listPer1k":0.004722544114459311,"relBest":0.01222585134578416},{"map":"Port","full":"Port Map","vpr":0.0008031607001385745,"vpr326":0.0009011780952159387,"poolWeight":8382.5,"chase":"The Return of the Rat","chaseChaos":6.67,"chaseDiv":0.03411705,"chaseReward":"Tavukai","chaseStack":3,"oneIn":8751.88199780461,"per1k":0.0038982529710247676,"p100k":0.9999890930879598,"orbChaos":5.0,"orbDiv":0.025575,"listed":78,"breakEven":6560.631182762077,"pool":[{"name":"Lucky Connections","w":6843.0,"chaos":0.04225},{"name":"The Return of the Rat","w":911.0,"chaos":6.67},{"name":"Matryoshka","w":1.5,"chaos":25.39},{"name":"The Last Laugh","w":0,"chaos":4.68}],"poolWeight28":7755.5,"listPer1k":0.004108166981208809,"relBest":0.010635335022522742},{"map":"Forking River","full":"Forking River Map","vpr":0.0016579684318580668,"vpr326":0.000883423425162769,"poolWeight":11282.0,"chase":"The Long Watch","chaseChaos":29,"chaseDiv":0.148335,"chaseReward":"The Fourth Vow","chaseStack":3,"oneIn":32372.919642857145,"per1k":0.004582070497083789,"p100k":0.954452592951488,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":100,"breakEven":3348.9227216748777,"pool":[{"name":"Hunter's Resolve","w":8709.0,"chaos":0.2006},{"name":"Humility","w":2435.0,"chaos":0.9643},{"name":"The Long Watch","w":246.4,"chaos":29},{"name":"The Fishmonger","w":88.0,"chaos":22.55}],"poolWeight28":11478.4,"listPer1k":0.008480508528954012,"relBest":0.021954572386989134},{"map":"Conservatory","full":"Conservatory Map","vpr":0.0013098938518667648,"vpr326":0.0008761657502029194,"poolWeight":31197.5,"chase":"Peaceful Moments","chaseChaos":21.44,"chaseDiv":0.1096656,"chaseReward":"Timeless Jewel","chaseStack":5,"oneIn":18286.741663878667,"per1k":0.005997000560062575,"p100k":0.9957822048211977,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":120,"breakEven":2558.779150729292,"pool":[{"name":"The Flora's Gift","w":28972.0,"chaos":0},{"name":"The Porcupine","w":4270.0,"chaos":0.2575},{"name":"Peaceful Moments","w":437.4146341463415,"chaos":21.44},{"name":"The Forbidden Fruit","w":0,"chaos":63.2}],"poolWeight28":33679.41463414634,"listPer1k":0.006700107052298503,"relBest":0.017345420357522706},{"map":"Bazaar","full":"Bazaar Map","vpr":0.0008050358544694991,"vpr326":0.0008611237457791005,"poolWeight":2287.0,"chase":"The Drunken Aristocrat","chaseChaos":3,"chaseDiv":0.015345000000000001,"chaseReward":"Divination Distillate","chaseStack":8,"oneIn":3726.542095416277,"per1k":0.004117758395611488,"p100k":0.9999999999977822,"orbChaos":290.0,"orbDiv":1.48335,"listed":73,"breakEven":360232.40255690675,"pool":[{"name":"The Drunken Aristocrat","w":2138.0,"chaos":3},{"name":"The Miracle","w":0,"chaos":4522},{"name":"The Silly Boy","w":0,"chaos":46.12},{"name":"The Slumbering Beast","w":0,"chaos":3398}],"poolWeight28":2138.0,"listPer1k":0.004117758395611488,"relBest":0.010660165538414364},{"map":"Iceberg","full":"Iceberg Map","vpr":0.0014489939859745234,"vpr326":0.0008556171679854074,"poolWeight":9192.0,"chase":"The Long Watch","chaseChaos":29,"chaseDiv":0.148335,"chaseReward":"The Fourth Vow","chaseStack":3,"oneIn":32360.8944893614,"per1k":0.004583773172548272,"p100k":0.9545048449216018,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":57,"breakEven":3347.678740278766,"pool":[{"name":"Mitts","w":5801.0,"chaos":0.749},{"name":"The Fletcher","w":2014.9999999999998,"chaos":0},{"name":"The Whiteout","w":453.00217864923746,"chaos":0.1398},{"name":"The Long Watch","w":246.4,"chaos":29}],"poolWeight28":8515.402178649236,"listPer1k":0.007411604238259688,"relBest":0.019187363729077873},{"map":"Mesa","full":"Mesa Map","vpr":0.0009996486302910376,"vpr326":0.0008298412577943968,"poolWeight":24745.5,"chase":"Time-Lost Relic","chaseChaos":0.968,"chaseDiv":0.0049513199999999995,"chaseReward":"League-Specific Item","chaseStack":10,"oneIn":1210.656277056277,"per1k":0.004089781793424624,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":1314,"breakEven":3752.0339164967268,"pool":[{"name":"The Scarred Meadow","w":18391.0,"chaos":0.002821},{"name":"Time-Lost Relic","w":6599.999999999999,"chaos":0.968},{"name":"The Enforcer","w":90.0,"chaos":10.02},{"name":"Tranquillity","w":41.42857142857143,"chaos":15.57}],"poolWeight28":25122.428571428572,"listPer1k":0.005113202743938657,"relBest":0.013237199088696474},{"map":"Excavation","full":"Excavation Map","vpr":0.000888564837285064,"vpr326":0.0008226308083304643,"poolWeight":19508.0,"chase":"A Sea of Blue","chaseChaos":0.3772,"chaseDiv":0.0019293779999999998,"chaseReward":"13x Orb of Alteration","chaseStack":3,"oneIn":927.5108013937282,"per1k":0.0020801676887221275,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":118,"breakEven":7376.809130915125,"pool":[{"name":"A Sea of Blue","w":8610.0,"chaos":0.3772},{"name":"Volatile Power","w":6691.0,"chaos":0.4245},{"name":"The Jeweller's Boon","w":3474.0,"chaos":0},{"name":"Runic Luck","w":1884.0,"chaos":0.535}],"poolWeight28":20659.0,"listPer1k":0.004545009142713103,"relBest":0.011766243956072004},{"map":"Lair","full":"Lair Map","vpr":0.000802970106382557,"vpr326":0.0007827636768287788,"poolWeight":13824.5,"chase":"The Wolf","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Rigwald Item","chaseStack":5,"oneIn":1567.1800645177907,"per1k":0.0032638240594094377,"p100k":1.0,"orbChaos":5.0,"orbDiv":0.025575,"listed":51,"breakEven":7835.900322588954,"pool":[{"name":"The Wolf","w":5092.0,"chaos":1},{"name":"The Wolf's Shadow","w":4615.0,"chaos":0},{"name":"The Watcher","w":3244.0,"chaos":0.4056},{"name":"The Wolverine","w":1920.888524590164,"chaos":0}],"poolWeight28":14871.888524590164,"listPer1k":0.00410719209414678,"relBest":0.010632811208237385},{"map":"Coral Ruins","full":"Coral Ruins Map","vpr":0.0007223918738669124,"vpr326":0.0007730541530772508,"poolWeight":6988.0,"chase":"Lingering Remnants","chaseChaos":3.34,"chaseDiv":0.017084099999999998,"chaseReward":"Vaal Temple Map, Corrupted","chaseStack":16,"oneIn":7056.123303834808,"per1k":0.002421173676303993,"p100k":0.9999992999317056,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":97,"breakEven":6337.835302845638,"pool":[{"name":"The Stormcaller","w":6315.000000000001,"chaos":0.16},{"name":"Lingering Remnants","w":1130.0,"chaos":3.34},{"name":"The Tyrant","w":737.3333333333333,"chaos":1},{"name":"The Vast","w":28.0,"chaos":8.5}],"poolWeight28":8210.333333333334,"listPer1k":0.003695034434829257,"relBest":0.009565806188969439},{"map":"Shipyard","full":"Shipyard Map","vpr":0.0009486784447738142,"vpr326":0.0007691839427996896,"poolWeight":2020.5,"chase":"The Pact","chaseChaos":7.79,"chaseDiv":0.03984585,"chaseReward":"Pledge of Hands","chaseStack":9,"oneIn":18550.036995753468,"per1k":0.0021480199747915133,"p100k":0.9954417879569155,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":52,"breakEven":7143.7883167214895,"pool":[{"name":"The Undaunted","w":1308.8107287449393,"chaos":1.36},{"name":"The Pact","w":429.5,"chaos":7.79},{"name":"The Professor","w":205.57894736842107,"chaos":2.18},{"name":"The Fishmonger","w":88.0,"chaos":22.55}],"poolWeight28":2031.8896761133603,"listPer1k":0.004852490245018061,"relBest":0.012562259442069991},{"map":"Ramparts","full":"Ramparts Map","vpr":0.0006474255766340453,"vpr326":0.0007682453745537651,"poolWeight":9994.5,"chase":"Lingering Remnants","chaseChaos":3.34,"chaseDiv":0.017084099999999998,"chaseReward":"Vaal Temple Map, Corrupted","chaseStack":16,"oneIn":7057.040196554713,"per1k":0.0024208591029905926,"p100k":0.9999992986414669,"orbChaos":5.0,"orbDiv":0.025575,"listed":30,"breakEven":10564.431431968134,"pool":[{"name":"Jack in the Box","w":4574.0,"chaos":0.3036},{"name":"The Ruthless Ceinture","w":2962.0,"chaos":0},{"name":"Lingering Remnants","w":1130.0,"chaos":3.34},{"name":"The Warlord","w":580.4221068249259,"chaos":0}],"poolWeight28":9246.422106824926,"listPer1k":0.0033115818244831416,"relBest":0.008573113585444393},{"map":"Colosseum","full":"Colosseum Map","vpr":0.0007742541262649486,"vpr326":0.0007563177611871457,"poolWeight":56721.0,"chase":"The Gladiator","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Nightmare Bascinet","chaseStack":5,"oneIn":1359.7136563876652,"per1k":0.0037618214511347618,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":41,"breakEven":5438.854625550661,"pool":[{"name":"The King's Blade","w":44739.0,"chaos":0.0001031},{"name":"The Visionary","w":9160.0,"chaos":0},{"name":"The Gladiator","w":5902.0,"chaos":1},{"name":"The Last One Standing","w":20.0,"chaos":15.34}],"poolWeight28":59821.0,"listPer1k":0.003960309855845213,"relBest":0.010252558453093646},{"map":"Arachnid Tomb","full":"Arachnid Tomb Map","vpr":0.0007472739181189927,"vpr326":0.0007391106711971204,"poolWeight":10592.5,"chase":"The Surgeon","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Surgeon's Flask","chaseStack":4,"oneIn":1748.5654517977023,"per1k":0.002925255096823091,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":89,"breakEven":6994.261807190809,"pool":[{"name":"The Rabid Rhoa","w":4776.0,"chaos":0},{"name":"The Surgeon","w":4561.0,"chaos":1},{"name":"Echoes of Love","w":622.7191977077364,"chaos":2},{"name":"Draped in Dreams","w":38.306451612903224,"chaos":4.0}],"poolWeight28":9998.02564932064,"listPer1k":0.0038223060911786477,"relBest":0.009895290533286152},{"map":"Grave Trough","full":"Grave Trough Map","vpr":0.0009407185619554063,"vpr326":0.0006603938044352469,"poolWeight":6590.5,"chase":"Cursed Words","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Maw of Mischief","chaseStack":13,"oneIn":2512.3977455126465,"per1k":0.0020359037533510846,"p100k":1.0,"orbChaos":195.50342130987292,"orbDiv":1.0,"listed":48,"breakEven":491182.3549389338,"pool":[{"name":"Cursed Words","w":3173.0,"chaos":1},{"name":"Left to Fate","w":2962.0,"chaos":0.4815},{"name":"Brother's Stash","w":494.04651162790697,"chaos":5.87},{"name":"Pearls Before Swine","w":0,"chaos":5264}],"poolWeight28":6629.0465116279065,"listPer1k":0.004811775444401903,"relBest":0.012456855852851563},{"map":"Volcano","full":"Volcano Map","vpr":0.0005692064282889292,"vpr326":0.0005896561747000901,"poolWeight":1060.5,"chase":"The Spark and the Flame","chaseChaos":2.12,"chaseDiv":0.0108438,"chaseReward":"Berek's Respite","chaseStack":2,"oneIn":6957.718233762847,"per1k":0.0015585281892243998,"p100k":0.9999994270847181,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":94,"breakEven":9845.827689287049,"pool":[{"name":"The Spark and the Flame","w":1144.998975409836,"chaos":2.12},{"name":"From Bone to Ashes","w":119.9344262295082,"chaos":9.7},{"name":"Pride Before the Fall","w":104.71544715447153,"chaos":8.67},{"name":"Lonely Warrior","w":1.6,"chaos":22.49}],"poolWeight28":1371.2488487938158,"listPer1k":0.002911490880697873,"relBest":0.007537347209321676},{"map":"Crystal Ore","full":"Crystal Ore Map","vpr":0.0005486267958397035,"vpr326":0.0005531370178839524,"poolWeight":13005.0,"chase":"Three Voices","chaseChaos":0.1195,"chaseDiv":0.0006112425,"chaseReward":"3x Essence","chaseStack":3,"oneIn":638.9106704174441,"per1k":0.0009566947748746056,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":72,"breakEven":21386.131227362144,"pool":[{"name":"Three Voices","w":12488.000000000002,"chaos":0.1195},{"name":"Buried Treasure","w":685.3127925117004,"chaos":1},{"name":"Bijoux","w":261.1393805309735,"chaos":4.44},{"name":"Friendship","w":73.0,"chaos":14.25}],"poolWeight28":13507.452173042675,"listPer1k":0.0028062260607200837,"relBest":0.007264834764800757},{"map":"Haunted Mansion","full":"Haunted Mansion Map","vpr":0.0004936440924791046,"vpr326":0.0005199504739384247,"poolWeight":24120.0,"chase":"The Journalist","chaseChaos":0.2461,"chaseDiv":0.0012588015,"chaseReward":"Helmet, Double-Veiled Item","chaseStack":10,"oneIn":651.4640327021219,"per1k":0.0019322655385574903,"p100k":1.0,"orbChaos":4.0,"orbDiv":0.02046,"listed":108,"breakEven":10588.606789144604,"pool":[{"name":"The Journalist","w":12264.0,"chaos":0.2461},{"name":"The Blazing Fire","w":11747.0,"chaos":0},{"name":"The Transformation","w":327.14705882352945,"chaos":2.83},{"name":"The Awakened","w":7.75,"chaos":0}],"poolWeight28":24345.89705882353,"listPer1k":0.0025249895330306197,"relBest":0.006536761951249167},{"map":"Promenade","full":"Promenade Map","vpr":0.0004974976416794376,"vpr326":0.0005183239946148812,"poolWeight":12331.0,"chase":"Gemcutter's Promise","chaseChaos":0.3538,"chaseDiv":0.0018096870000000001,"chaseReward":"Gem, Quality: +20%","chaseStack":3,"oneIn":1093.9488480526604,"per1k":0.001654270218595162,"p100k":1.0,"orbChaos":70.0,"orbDiv":0.35805,"listed":38,"breakEven":216439.85122579485,"pool":[{"name":"Gemcutter's Promise","w":7292.0,"chaos":0.3538},{"name":"Jack in the Box","w":4574.0,"chaos":0.3036},{"name":"Lucky Bastion","w":0,"chaos":1931},{"name":"The Last Laugh","w":0,"chaos":4.68}],"poolWeight28":11866.0,"listPer1k":0.0025447004371903234,"relBest":0.006587790078950442},{"map":"Channel","full":"Channel Map","vpr":0.0005162479093066645,"vpr326":0.0005178894999433399,"poolWeight":3348.0,"chase":"The Destination","chaseChaos":137.9,"chaseDiv":0.7053585,"chaseReward":"Watcher's Eye, Two-Implicit, Corrupted","chaseStack":9,"oneIn":498029.9112654321,"per1k":0.0014162974633547044,"p100k":0.1819167318667232,"orbChaos":5.0,"orbDiv":0.025575,"listed":49,"breakEven":18057.647254004063,"pool":[{"name":"Left to Fate","w":2962.0,"chaos":0.4815},{"name":"Desperate Crusade","w":291.58024691358025,"chaos":1.65},{"name":"The Destination","w":16.0,"chaos":137.9},{"name":"The Old Man","w":0.0,"chaos":11.97}],"poolWeight28":3269.58024691358,"listPer1k":0.002640608056103589,"relBest":0.006836078345474333},{"map":"Tropical Island","full":"Tropical Island Map","vpr":0.00075184750299034,"vpr326":0.0004244802168135266,"poolWeight":3666.5,"chase":"The Scout","chaseChaos":0.5,"chaseDiv":0.0025575,"chaseReward":"7x Exalted Orb","chaseStack":8,"oneIn":1365.6958410599223,"per1k":0.0018726717348828664,"p100k":1.0,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":177,"breakEven":8194.175046359534,"pool":[{"name":"The Scout","w":5838.855633802817,"chaos":0.5},{"name":"Azure Rage","w":2951.0,"chaos":0.5},{"name":"Pride of the First Ones","w":102.0,"chaos":15.69},{"name":"The Lake","w":0,"chaos":13.88}],"poolWeight28":8891.855633802817,"listPer1k":0.003845699977795589,"relBest":0.009955853266687235},{"map":"Atoll","full":"Atoll Map","vpr":0.0003711017637603226,"vpr326":0.000358383878657077,"poolWeight":579.0,"chase":"The Destination","chaseChaos":137.9,"chaseDiv":0.7053585,"chaseReward":"Watcher's Eye, Two-Implicit, Corrupted","chaseStack":9,"oneIn":497860.2943333333,"per1k":0.0014167799843217462,"p100k":0.18197269331444388,"orbChaos":4.0,"orbDiv":0.02046,"listed":160,"breakEven":14441.197805172831,"pool":[{"name":"The Wind","w":511.70933333333335,"chaos":1},{"name":"The Vast","w":28.0,"chaos":8.5},{"name":"The Destination","w":16.0,"chaos":137.9},{"name":"The Old Man","w":0.0,"chaos":11.97}],"poolWeight28":555.7093333333333,"listPer1k":0.0018981855216340501,"relBest":0.004914074586018905},{"map":"Spider Lair","full":"Spider Lair Map","vpr":0.00036041802051948644,"vpr326":0.0003174540017352804,"poolWeight":1803.5,"chase":"The Tinkerer's Table","chaseChaos":5.94,"chaseDiv":0.030383100000000003,"chaseReward":"5x Fossil","chaseStack":5,"oneIn":29574.806089164824,"per1k":0.0010273304889438079,"p100k":0.9659952929037254,"orbChaos":5.0,"orbDiv":0.025575,"listed":29,"breakEven":24894.617920172408,"pool":[{"name":"The Dark Mage","w":1572.9913366336634,"chaos":0},{"name":"The Tinkerer's Table","w":269.39302325581394,"chaos":5.94},{"name":"The Wedding Gift","w":108.85964912280701,"chaos":9.28},{"name":"Poisoned Faith","w":86.18055555555556,"chaos":3.03}],"poolWeight28":2037.42456456784,"listPer1k":0.0018435381749571731,"relBest":0.004772602040560318},{"map":"Laboratory","full":"Laboratory Map","vpr":0.00040262938497784165,"vpr326":0.0002732394919363237,"poolWeight":91104.0,"chase":"The Academic","chaseChaos":7.45,"chaseDiv":0.03810675,"chaseReward":"Inspired Learning","chaseStack":8,"oneIn":31502.600788954638,"per1k":0.0012096382217864658,"p100k":0.9581783481196522,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":149,"breakEven":12685.611055954889,"pool":[{"name":"Destined to Crumble","w":45542.00000000001,"chaos":0.003351},{"name":"The Scholar","w":44596.0,"chaos":0.001274},{"name":"The Polymath","w":358.4122807017544,"chaos":3.15},{"name":"The Academic","w":255.7236842105263,"chaos":7.45}],"poolWeight28":90752.13596491229,"listPer1k":0.00205944930416166,"relBest":0.005331558676131456},{"map":"Gardens","full":"Gardens Map","vpr":0.0002662119071222647,"vpr326":0.00025196787551634163,"poolWeight":16304.5,"chase":"The Fox in the Brambles","chaseChaos":2,"chaseDiv":0.01023,"chaseReward":"Bramblejack, Two-Implicit, Corrupted","chaseStack":7,"oneIn":7649.963130164194,"per1k":0.0013372613470073586,"p100k":0.999997896606208,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":97,"breakEven":11474.944695246293,"pool":[{"name":"Rain Tempter","w":13434.0,"chaos":0},{"name":"The Fox in the Brambles","w":1043.1024590163934,"chaos":2},{"name":"The Awakened","w":7.75,"chaos":0},{"name":"Matryoshka","w":1.5,"chaos":25.39}],"poolWeight28":14486.352459016394,"listPer1k":0.001361673904930384,"relBest":0.003525138641297437},{"map":"Caldera","full":"Caldera Map","vpr":0.00017953987988401064,"vpr326":0.0002159911705408922,"poolWeight":2663.0,"chase":"The King's Heart","chaseChaos":2.85,"chaseDiv":0.01457775,"chaseReward":"Kaom's Heart","chaseStack":8,"oneIn":16401.123224793235,"per1k":0.0008888263200146634,"p100k":0.9977507161142505,"orbChaos":7.0,"orbDiv":0.035805000000000003,"listed":54,"breakEven":40283.46055212373,"pool":[{"name":"Hope","w":2005.0,"chaos":0},{"name":"The King's Heart","w":485.8027888446215,"chaos":2.85},{"name":"Burning Blood","w":10.0,"chaos":1},{"name":"Lonely Warrior","w":1.6,"chaos":22.49}],"poolWeight28":2502.4027888446217,"listPer1k":0.0009183464856067145,"relBest":0.0023774404949600896},{"map":"Dark Forest","full":"Dark Forest Map","vpr":0.00022999906211067366,"vpr326":0.0002159662464247724,"poolWeight":1591.5,"chase":"The Road to Power","chaseChaos":5.88,"chaseDiv":0.0300762,"chaseReward":"Runic One-Hand Weapon, Item Level: 100","chaseStack":7,"oneIn":26553.036905551384,"per1k":0.0011326839979539983,"p100k":0.9768566446529812,"orbChaos":5.0,"orbDiv":0.025575,"listed":45,"breakEven":22579.113014924646,"pool":[{"name":"The Cursed King","w":777.6548442906575,"chaos":0},{"name":"The Wolven King's Bite","w":527.9306666666666,"chaos":0},{"name":"The Road to Power","w":300.0348837209302,"chaos":5.88},{"name":"Etched in Blood","w":22.72,"chaos":3}],"poolWeight28":1628.3403946782544,"listPer1k":0.001176445202696096,"relBest":0.003045613511705673},{"map":"Beach","full":"Beach Map","vpr":2.930297147378501e-05,"vpr326":4.906186321119496e-05,"poolWeight":16489.5,"chase":"The Catch","chaseChaos":24.9,"chaseDiv":0.1273635,"chaseReward":"Fishing Rod, Item Level: 99","chaseStack":18,"oneIn":858352.8924731184,"per1k":0.00014838127897843454,"p100k":0.10997186072500353,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":1053,"breakEven":103416.01114133956,"pool":[{"name":"Lantador's Lost Love","w":17463.0,"chaos":0.0001},{"name":"The Catch","w":9.299999999999999,"chaos":24.9},{"name":"The One That Got Away","w":0.6,"chaos":1},{"name":"Outfoxed","w":0,"chaos":1072}],"poolWeight28":17472.9,"listPer1k":0.00014988469908841032,"relBest":0.00038802560773374507},{"map":"Cold River","full":"Cold River Map","vpr":4.926812211892363e-05,"vpr326":4.565516466293575e-05,"poolWeight":16110.5,"chase":"A Chilling Wind","chaseChaos":1,"chaseDiv":0.005115,"chaseReward":"Level 21 Vaal Cold Snap, Quality: +20%, Corrupted","chaseStack":4,"oneIn":21691.55609588649,"per1k":0.0002358060425628012,"p100k":0.9900490654605256,"orbChaos":3.0,"orbDiv":0.015345000000000001,"listed":134,"breakEven":65074.66828765948,"pool":[{"name":"The Sun","w":11256.0,"chaos":0.002246},{"name":"The Twins","w":5203.0,"chaos":0},{"name":"A Chilling Wind","w":367.9789473684211,"chaos":1},{"name":"Divine Shard","w":0,"chaos":2.5}],"poolWeight28":16826.97894736842,"listPer1k":0.0002520064446382944,"relBest":0.0006524011752254682}],"samples":{"3.26":55898.0,"3.27":47942.0,"3.28":132242.0,"all":1949013.0},"nOrbVariants":100,"nDonors":100,"allCardWeight":1511171.0,"nCards":451,"ref":{"divine":{"chaos":196.5,"volume":14960258},"mirror":{"chaos":160382,"volume":21090245},"brothers-gift":{"chaos":884.1,"volume":1473},"damnation":{"chaos":107266,"volume":18449814},"the-apothecary":{"chaos":7801,"volume":3895537},"the-sephirot":{"chaos":177.4,"volume":63401}},"examples":[{"name":"Damnation","chaos":118375,"div":605.488125,"reward":"The Original Scripture, Item Level: 83","maps":["Graveyard"]},{"name":"The Apothecary","chaos":8144,"div":41.65656,"reward":"Mageblood","maps":["Cage"]},{"name":"The Progeny of Lunaris","chaos":2656,"div":13.58544,"reward":"Dying Sun","maps":["Shrine"]},{"name":"Brother's Gift","chaos":1034,"div":5.2889100000000004,"reward":"5x Divine Orb","maps":["Cemetery"]},{"name":"The Sephirot","chaos":173.6,"div":0.887964,"reward":"10x Divine Orb","maps":["Palace"]}],"art":{"Azyran's Reward":"art/azyran-s-reward.png","Bowyer's Dream":"art/bowyer-s-dream.png","Brother's Gift":"art/brother-s-gift.png","Brother's Stash":"art/brother-s-stash.png","Damnation":"art/damnation.png","Emperor's Luck":"art/emperor-s-luck.png","Fire Of Unknown Origin":"art/fire-of-unknown-origin.png","House of Mirrors":"art/house-of-mirrors.png","Light and Truth":"art/light-and-truth.png","Mawr Blaidd":"art/mawr-blaidd.png","More is Never Enough":"art/more-is-never-enough.png","Prosperity":"art/prosperity.png","Seven Years Bad Luck":"art/seven-years-bad-luck.png","The Apothecary":"art/the-apothecary.png","The Cacophony":"art/the-cacophony.png","The Dapper Prodigy":"art/the-dapper-prodigy.png","The Fortunate":"art/the-fortunate.png","The Journalist":"art/the-journalist.png","The Journey":"art/the-journey.png","The Last Supper":"art/the-last-supper.png","The Lunaris Priestess":"art/the-lunaris-priestess.png","The One With All":"art/the-one-with-all.png","The Progeny of Lunaris":"art/the-progeny-of-lunaris.png","The Sephirot":"art/the-sephirot.png","The Summoner":"art/the-summoner.png","The Thaumaturgist":"art/the-thaumaturgist.png","Thunderous Skies":"art/thunderous-skies.png","Vinia's Token":"art/vinia-s-token.png"}}</script>
+<script>
+const D=JSON.parse(document.getElementById('payload').textContent);
+const $=(t,a={},...k)=>{const e=document.createElementNS(t==='svg'||['g','rect','line','text','circle','path','polyline','defs','marker'].includes(t)?'http://www.w3.org/2000/svg':'http://www.w3.org/1999/xhtml',t);
+ for(const[p,v]of Object.entries(a))v!=null&&e.setAttribute(p,v);k.flat().forEach(c=>c!=null&&e.appendChild(typeof c==='string'?document.createTextNode(c):c));return e};
+const H=(t,a={},...k)=>{const e=document.createElement(t);for(const[p,v]of Object.entries(a)){if(p==='html')e.innerHTML=v;else if(v!=null)e.setAttribute(p,v)}
+ k.flat().forEach(c=>c!=null&&e.appendChild(typeof c==='string'?document.createTextNode(c):c));return e};
+const fx=(n,d=4)=>n==null?'—':n.toFixed(d);
+const fi=n=>n==null?'—':Math.round(n).toLocaleString();
+const f1=n=>n==null?'—':n.toLocaleString(undefined,{maximumFractionDigits:1});
+const pct=n=>n==null?'—':(n*100).toFixed(n<0.01?3:1)+'%';
+
+const tip=document.getElementById('tip');
+function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;
+ const r=tip.getBoundingClientRect();let x=e.clientX+14,y=e.clientY-10;
+ if(x+r.width>innerWidth-10)x=e.clientX-r.width-14;
+ if(y+r.height>innerHeight-10)y=innerHeight-r.height-10;
+ tip.style.left=x+'px';tip.style.top=Math.max(10,y)+'px'}
+function hideTip(){tip.style.opacity=0}
+function hover(el,html){el.addEventListener('mousemove',e=>showTip(e,html));el.addEventListener('mouseleave',hideTip);
+ el.setAttribute('tabindex','0');el.addEventListener('focus',e=>{const b=el.getBoundingClientRect();
+  showTip({clientX:b.right,clientY:b.top},html)});el.addEventListener('blur',hideTip)}
+
+const art=n=>(D.art&&D.art[n])?'<img src="'+D.art[n]+'" alt="" loading="lazy">':'';
+const mapTip=m=>`${art(m.chase)}<b>${m.full}</b>
+ <s><b style="font-size:12.5px">${m.chase}</b></s>
+ <s>worth ${fi(m.chaseChaos)}c &nbsp;(${f1(m.chaseDiv)} div)</s>
+ ${m.chaseReward?`<s>${m.chaseStack?m.chaseStack+' → ':''}${m.chaseReward}</s>`:''}
+ <s>1 in ${fi(m.oneIn)} cards &nbsp;·&nbsp; ${pct(m.p100k)} per 100k</s>
+ <s>income ${m.per1k.toFixed(4)} div / 1,000 cards</s>
+ ${m.orbChaos!=null?`<s>orb ${fi(m.orbChaos)}c</s>`:''}`;
+
+/* ---------- horizontal bar chart with emphasis ---------- */
+function barChart(rows,{value,label,fmt,accent,width=1040,rowH=27,pad=210,note}){
+ const max=Math.max(...rows.map(value)),h=rows.length*rowH+34;
+ const svg=$('svg',{viewBox:`0 0 ${width} ${h}`,role:'img'});
+ const x=v=>pad+(v/max)*(width-pad-96);
+ [0,.25,.5,.75,1].forEach(t=>{const gx=x(max*t);
+  svg.appendChild($('line',{x1:gx,y1:0,x2:gx,y2:h-30,stroke:'var(--grid)','stroke-width':1}));
+  svg.appendChild($('text',{x:gx,y:h-14,'text-anchor':'middle',class:'tick'},fmt(max*t)))});
+ svg.appendChild($('line',{x1:pad,y1:0,x2:pad,y2:h-30,stroke:'var(--axis)','stroke-width':1}));
+ rows.forEach((m,i)=>{
+  const y=i*rowH+4,bh=rowH-9,w=Math.max(2,x(value(m))-pad),em=accent(m);
+  const g=$('g',{});
+  g.appendChild($('rect',{x:pad,y,width:w,height:bh,rx:4,fill:em?'var(--series-1)':'var(--dim)'}));
+  g.appendChild($('rect',{x:0,y:y-4,width:width,height:rowH,fill:'transparent'}));
+  g.appendChild($('text',{x:pad-10,y:y+bh/2+4,'text-anchor':'end',class:em?'lbl-em':'lbl'},label(m)));
+  g.appendChild($('text',{x:pad+w+8,y:y+bh/2+4,class:em?'lbl-em':'lbl'},fmt(value(m))));
+  if(m.stale)g.appendChild($('circle',{cx:pad-4,cy:y+bh/2,r:3.5,fill:'var(--warn)'}));
+  hover(g,mapTip(m));svg.appendChild(g)});
+ const box=H('div',{class:'card'},svg);
+ if(note)box.appendChild(H('p',{class:'note',html:note}));
+ return box}
+
+/* ---------- scatter: variance vs value ---------- */
+function scatter(rows,{width=1040,height=470,xv,yv,xlab,ylab,xfmt,yfmt,labelIf}){
+ const pad={l:74,r:34,t:34,b:60};
+ const xs=rows.map(m=>xv(m)||1),ys=rows.map(m=>Math.max(1e-6,yv(m)));
+ const lx=v=>Math.log10(Math.max(1,v)),ly=v=>Math.log10(v);
+ const x0=Math.floor(Math.min(...xs.map(lx))),x1=Math.ceil(Math.max(...xs.map(lx)));
+ const y0=Math.floor(Math.min(...ys.map(ly))),y1=Math.ceil(Math.max(...ys.map(ly)));
+ const X=v=>pad.l+(lx(v)-x0)/(x1-x0)*(width-pad.l-pad.r);
+ const Y=v=>height-pad.b-(ly(v)-y0)/(y1-y0)*(height-pad.t-pad.b);
+ const svg=$('svg',{viewBox:`0 0 ${width} ${height}`,role:'img'});
+ for(let i=x0;i<=x1;i++){const gx=X(Math.pow(10,i));
+  svg.appendChild($('line',{x1:gx,y1:pad.t,x2:gx,y2:height-pad.b,stroke:'var(--grid)','stroke-width':1}));
+  svg.appendChild($('text',{x:gx,y:height-pad.b+18,'text-anchor':'middle',class:'tick'},xfmt(Math.pow(10,i))))}
+ for(let i=y0;i<=y1;i++){const gy=Y(Math.pow(10,i));
+  svg.appendChild($('line',{x1:pad.l,y1:gy,x2:width-pad.r,y2:gy,stroke:'var(--grid)','stroke-width':1}));
+  svg.appendChild($('text',{x:pad.l-10,y:gy+4,'text-anchor':'end',class:'tick'},yfmt(Math.pow(10,i))))}
+ svg.appendChild($('text',{x:(width+pad.l)/2,y:height-14,'text-anchor':'middle',class:'axis-title'},
+   xlab));
+ svg.appendChild($('text',{x:pad.l,y:pad.t-6,class:'axis-title'},ylab));
+ const pts=rows.map(m=>({m,cx:X(xv(m)||1),cy:Y(Math.max(1e-6,yv(m)))}));
+ const placed=pts.map(p=>({x:p.cx-9,y:p.cy,w:18}));   // dots block labels too
+ pts.forEach(({m,cx,cy})=>{
+  const em=m.rank<=6,lab=labelIf?labelIf(m):em;
+  const g=$('g',{});
+  g.appendChild($('circle',{cx,cy,r:13,fill:'transparent'}));
+  g.appendChild($('circle',{cx,cy,r:em?7:5,fill:m.stale?'var(--series-2)':(em?'var(--series-1)':'var(--dim)'),
+    stroke:'var(--surface-1)','stroke-width':2}));
+  if(lab){
+   let lx=cx+12,ly=cy+4,tries=0;
+   const w=m.map.length*6.6+12;
+   while(tries<14&&placed.some(p=>Math.abs(p.y-ly)<13&&lx<p.x+p.w&&p.x<lx+w)){
+    ly+=tries%2?14:-14;
+    if(tries===3){lx=cx-w-4}           // flip to the left of the dot
+    tries++}
+   placed.push({x:lx,y:ly,w});
+   g.appendChild($('text',{x:lx,y:ly,class:'lbl-em'},m.map));
+   if(Math.abs(ly-(cy+4))>6)
+    g.appendChild($('line',{x1:cx,y1:cy,x2:lx<cx?lx+w:lx-3,y2:ly-4,
+      stroke:'var(--axis)','stroke-width':1}));
+  }
+  hover(g,mapTip(m));svg.appendChild(g)});
+ return H('div',{class:'card'},svg)}
+
+/* ---------- pool composition (stacked, 2px gaps) ---------- */
+function composition(rows,{width=1040,rowH=52}){
+ const h=rows.length*rowH+30,pad=132,W=width-pad-150;
+ const svg=$('svg',{viewBox:`0 0 ${width} ${h}`,role:'img'});
+ const cols=['var(--series-1)','var(--series-2)','var(--series-3)','var(--dim)'];
+ rows.forEach((m,i)=>{
+  const y=i*rowH+10,bh=26;let cx=pad;
+  svg.appendChild($('text',{x:pad-12,y:y+bh/2+4,'text-anchor':'end',class:'lbl-em'},m.map));
+  m.pool.slice(0,4).forEach((c,j)=>{
+   const w=Math.max(0,c.share*W-2);if(w<=0)return;
+   const g=$('g',{});
+   g.appendChild($('rect',{x:cx,y,width:w,height:bh,rx:3,fill:cols[Math.min(j,3)]}));
+   hover(g,`<b>${c.name}</b><s>${pct(c.share)} of ${m.full} pool value</s>
+     <s>weight ${fi(c.weight)} · ${f1(c.priceDiv)} div</s>`);
+   svg.appendChild(g);
+   if(c.share>0.14)svg.appendChild($('text',{x:cx+w/2,y:y+bh+16,'text-anchor':'middle',class:'lbl'},
+     pct(c.share)));
+   cx+=w+2});
+  svg.appendChild($('text',{x:pad+W+14,y:y+bh/2+4,class:'lbl'},m.pool[0].name.slice(0,26)))});
+ return H('div',{class:'card'},svg)}
+
+function poolTable(m){
+ const t=H('table',{},
+  H('thead',{},H('tr',{},['Card','Cards added','Worth each','Cards x worth'].map(x=>H('th',{},x)))),
+  H('tbody',{},m.pool.map(c=>H('tr',{},
+    H('td',{},c.name),H('td',{},fi(c.weight)),H('td',{},fi(c.priceDiv*D.divRate)+'c'),
+    H('td',{},fi(c.weight*c.priceDiv*D.divRate)+'c'))).concat([
+    H('tr',{},H('td',{},H('b',{},'total')),H('td',{},H('b',{},fi(m.poolWeight))),
+      H('td',{},''),H('td',{},H('b',{},fi(m.poolValue)+'c')))])));
+ return H('div',{class:'card'},t)}
+
+function table(rows){
+ const cols=[['Map','map'],['Orb (c)','orbChaos'],['Listed','listed'],['Chase card','chase'],
+  ['Card (c)','chaseChaos'],['1 in','oneIn'],['Div / 1k cards','per1k'],
+  ['P at 100k','p100k'],['Orb payback','breakEven'],['Div / 1k (list)','listPer1k']];
+ const t=H('table',{},H('thead',{},H('tr',{},cols.map(c=>H('th',{},c[0])))),
+  H('tbody',{},rows.map(m=>H('tr',{},cols.map(([,k])=>{
+   const v=m[k];let s;
+   if(v==null)s='\u2014';
+   else if(k==='per1k')s=v.toFixed(4);
+   else if(k==='listPer1k')s=v.toFixed(4);
+   else if(k==='p100k')s=pct(v);
+   else if(k==='oneIn'||k==='breakEven'||k==='orbChaos'||k==='chaseChaos'||k==='listed')s=fi(v);
+   else s=String(v);
+   return H('td',{},s)})))));
+ return H('div',{class:'card'},H('div',{class:'tblwrap'},t))}
+
+/* ================= slides ================= */
+const deck=document.getElementById('deck');
+const M=D.maps.slice().sort((a,b)=>b.vpr-a.vpr);
+const by=n=>M.find(x=>x.map===n);
+const gy=by('Graveyard'),cage=by('Cage'),shrine=by('Shrine'),pal=by('Palace'),cem=by('Cemetery');
+const traded=M.filter(x=>x.orbChaos!=null&&x.listed>=20);
+const reach=traded.filter(x=>x.p100k>=0.5).sort((a,b)=>b.per1k-a.per1k);
+const five=[gy,cage,shrine,pal,cem].filter(Boolean);
+
+function slide(id,...kids){const s=H('section',{class:'slide',id});
+ const inner=H('div',{class:'inner'});kids.flat().forEach(k=>k&&inner.appendChild(k));
+ s.appendChild(inner);deck.appendChild(s)}
+function tile(k,v,n,hi){return H('div',{class:'card tile'+(hi?' hi':'')},H('div',{class:'k'},k),H('div',{class:'v'},v),H('div',{class:'n'},n||''))}
+
+/* 1 */
+function teaser(){
+ const secret=cem, known=['Graveyard','Cage','Palace'];
+ const rows=M.filter(function(m){return m.per1k>0});
+ const W=1040,H_=470,pad={l:80,r:44,t:34,b:64};
+ const ys=rows.map(function(m){return Math.max(1e-4,m.per1k)});
+ const y0=Math.floor(Math.log10(Math.min.apply(null,ys)));
+ const y1=Math.ceil(Math.log10(Math.max.apply(null,ys)));
+ const X=function(v){return pad.l+v*(W-pad.l-pad.r)};
+ const Y=function(v){return H_-pad.b-(Math.log10(Math.max(1e-4,v))-y0)/(y1-y0)*(H_-pad.t-pad.b)};
+ const svg=$('svg',{viewBox:'0 0 '+W+' '+H_,role:'img'});
+ [0,.25,.5,.75,1].forEach(function(t){
+  svg.appendChild($('line',{x1:X(t),y1:pad.t,x2:X(t),y2:H_-pad.b,stroke:'var(--grid)','stroke-width':1}));
+  svg.appendChild($('text',{x:X(t),y:H_-pad.b+18,'text-anchor':'middle',class:'tick'},(t*100)+'%'))});
+ for(let i=y0;i<=y1;i++){
+  svg.appendChild($('line',{x1:pad.l,y1:Y(Math.pow(10,i)),x2:W-pad.r,y2:Y(Math.pow(10,i)),
+    stroke:'var(--grid)','stroke-width':1}));
+  svg.appendChild($('text',{x:pad.l-10,y:Y(Math.pow(10,i))+4,'text-anchor':'end',class:'tick'},
+    Math.pow(10,i).toFixed(Math.max(0,-i))))}
+ svg.appendChild($('text',{x:(W+pad.l)/2,y:H_-16,'text-anchor':'middle',class:'axis-title'},
+   'how often you see the card  \u2014  never \u2190   \u2192 constantly'));
+ svg.appendChild($('text',{x:pad.l,y:pad.t-10,class:'axis-title'},'divines per 1,000 cards \u2191'));
+ // arrowhead
+ const defs=$('defs',{});
+ const mk=$('marker',{id:'ahead',viewBox:'0 0 10 10',refX:'9',refY:'5',
+   markerWidth:'6',markerHeight:'6',orient:'auto-start-reverse'});
+ mk.appendChild($('path',{d:'M0,0 L10,5 L0,10 z',fill:'var(--series-1)',opacity:'0.85'}));
+ defs.appendChild(mk);svg.appendChild(defs);
+ // from the maps people run, to the one they do not
+ const sx=X(secret.p100k),sy=Y(secret.per1k);
+ ['Cage','Palace'].forEach(function(nm){
+  const m=by(nm);if(!m)return;
+  const ax=X(m.p100k),ay=Y(m.per1k);
+  const dx=sx-ax,dy=sy-ay,len=Math.hypot(dx,dy)||1;
+  const x1=ax+dx/len*13,y1=ay+dy/len*13;          // clear of the source dot
+  const x2=sx-dx/len*17,y2=sy-dy/len*17;          // stop short of the target
+  svg.appendChild($('line',{x1:x1,y1:y1,x2:x2,y2:y2,
+    stroke:'var(--series-1)','stroke-width':1.6,opacity:0.55,
+    'marker-end':'url(#ahead)'}))});
+
+ const placed=[];
+ rows.forEach(function(m){
+  const cx=X(m.p100k),cy=Y(m.per1k);
+  const hide=(m===secret), lab=known.indexOf(m.map)>=0;
+  const g=$('g',{});
+  g.appendChild($('circle',{cx:cx,cy:cy,r:14,fill:'transparent'}));
+  g.appendChild($('circle',{cx:cx,cy:cy,r:hide?9:(lab?7:4),
+    fill:hide?'var(--series-1)':(lab?'var(--dim)':'var(--dim)'),
+    opacity:hide?1:(lab?1:0.55),
+    stroke:'var(--surface-1)','stroke-width':2}));
+  if(hide){
+   g.appendChild($('text',{x:cx,y:cy-20,'text-anchor':'middle',class:'lbl-em',
+     style:'font-size:21px;fill:var(--series-1)'},'? ? ?'));
+  }else if(lab){
+   let lx=cx+13,ly=cy+4,t=0;const txt=m.map,w=txt.length*7.6+10;
+   while(t<12&&placed.some(function(q){return Math.abs(q.y-ly)<14&&lx<q.x+q.w&&q.x<lx+w})){
+    ly+=t%2?15:-15; if(t===3)lx=cx-w-8; t++}
+   placed.push({x:lx,y:ly,w:w});
+   g.appendChild($('text',{x:lx,y:ly,class:'lbl-em'},txt))}
+  if(!hide)hover(g,art(m.chase)+'<b>'+m.full+'</b><s>'+m.chase+'</s>'+
+    '<s>'+m.per1k.toFixed(4)+' div per 1,000 cards</s>'+
+    (m.orbChaos!=null?'<s>orb '+fi(m.orbChaos)+'c</s>':''));
+  svg.appendChild(g)});
+ return H('div',{class:'card'},svg)}
+
+slide('s1',
+ H('p',{class:'eyebrow'},'Path of Exile \u00b7 '+D.league+' \u00b7 scrying'),
+ H('h1',{},'What should you actually scry?'),
+ H('p',{class:'sub'},'Every map you can scry, plotted by how often its card turns up and what it earns. Everyone argues about the three named here. The blue dot is the one nobody is buying.'),
+ teaser(),
+ H('p',{class:'note'},'Up is more money. Right is more often. We will get to the blue one.'));
+
+/* 0b — what a divination card is, and what scrying does */
+slide('s0b',
+ H('h2',{},'Divination cards, and why we care'),
+ H('p',{class:'sub'},'A divination card is a drop you collect and hand in for a fixed reward. Some are worth a few chaos. Some are worth hundreds of divines. The catch is that most of them only drop in specific maps \u2014 so the map you are running decides which cards you can get at all.'),
+ H('div',{class:'card'},H('table',{},
+  H('thead',{},H('tr',{},['Card','Worth','Drops in'].map(function(x){return H('th',{},x)}))),
+  H('tbody',{},(D.examples||[]).map(function(e){
+    const tr=H('tr',{},
+      H('td',{},H('b',{},e.name)),
+      H('td',{},f1(e.div)+' div'),
+      H('td',{},e.maps.length>3?(e.maps.length+' maps'):e.maps.join(', ')));
+    hover(tr,art(e.name)+'<b>'+e.name+'</b><s>'+f1(e.div)+' div</s><s>'+e.reward+'</s>');
+    return tr})))),
+ H('p',{class:'note'},'Scrying copies one map\u2019s card list onto another map. That is the whole mechanic \u2014 it does not make cards drop more often, it changes which cards are available when one does. So the only question worth asking is which list is worth copying.'));
+
+/* 1c-1 — weight */
+slide('s1c1',
+ H('p',{class:'eyebrow'},'term 1 of 4'),
+ H('h2',{},'Weight'),
+ H('p',{class:'sub'},'Weight is your drop chance. Every card has a number of tickets, and a card\u2019s tickets divided by the total is the percentage chance that it is the card you get. That is all weight is.'),
+ ticketBar(gy),
+ H('div',{class:'tiles'},
+   tile('The One With All',pct(gy.pool[0].w/gy.poolWeight28),fi(gy.pool[0].w)+' tickets \u00b7 '+fi(gy.pool[0].chaos)+'c'),
+   tile(gy.chase,pct(gy.pool.find(function(c){return c.name===gy.chase}).w/gy.poolWeight28),
+        fi(gy.pool.find(function(c){return c.name===gy.chase}).w)+' tickets \u00b7 '+fi(gy.chaseChaos)+'c',true)),
+ H('p',{class:'note'},'Out of every 1,000 cards Graveyard\u2019s list gives you, about 803 are The One With All at '+fi(gy.pool[0].chaos)+' chaos, and roughly 2 are '+gy.chase+'.'));
+
+/* 1c-2 — drop pool */
+const poolSvg=(function(){
+ const W=1040,h=126,barY=40,barH=34;
+ const svg=$('svg',{viewBox:'0 0 '+W+' '+h,role:'img'});
+ svg.appendChild($('text',{x:0,y:18,class:'axis-title'},'every card roll \u2014 '+fi(D.droppool)+' tickets'));
+ svg.appendChild($('rect',{x:0,y:barY,width:W,height:barH,rx:4,fill:'var(--dim)'}));
+ const w=Math.max(2,(gy.poolWeight28/(D.droppool+gy.poolWeight28))*W);
+ svg.appendChild($('rect',{x:0,y:barY-6,width:w,height:barH+12,rx:1,fill:'var(--series-1)'}));
+ svg.appendChild($('line',{x1:w,y1:barY+barH+10,x2:w+150,y2:barY+barH+30,stroke:'var(--axis)','stroke-width':1}));
+ svg.appendChild($('text',{x:w+156,y:barY+barH+34,class:'lbl-em'},
+   'what you scryed \u2014 '+fi(gy.poolWeight28)+' tickets'));
+ return H('div',{class:'card'},svg)})();
+slide('s1c2',
+ H('p',{class:'eyebrow'},'term 2 of 4'),
+ H('h2',{},'Drop pool'),
+ H('p',{class:'sub'},'Your scryed list is competing with every other card in the game. It is a rounding error in the draw \u2014 almost every card you pick up comes from somewhere else.'),
+ poolSvg,
+ H('div',{class:'tiles'},
+   tile('chance a card is from your scry',
+        pct(gy.poolWeight28/(D.droppool+gy.poolWeight28)),
+        '1 in '+fi((D.droppool+gy.poolWeight28)/gy.poolWeight28)+' cards',true),
+   tile('everything else',pct(1-gy.poolWeight28/(D.droppool+gy.poolWeight28)),'not affected by scrying')),
+ H('p',{class:'note'},'This is why scrying is not an income button. It does not make cards drop more often \u2014 it only decides what the '+pct(gy.poolWeight28/(D.droppool+gy.poolWeight28))+' looks like.'));
+
+/* 1c-3 — 1 in N */
+slide('s1c3',
+ H('p',{class:'eyebrow'},'term 3 of 4'),
+ H('h2',{},'1 in N'),
+ H('p',{class:'sub'},'How many cards you have to see before one copy of a given card shows up. Pool plus list, divided by that card\u2019s tickets.'),
+ eqn([{label:'drop pool',value:fi(D.droppool)},'+',{label:'map list',value:fi(gy.poolWeight28)},
+      '\u00f7',{label:gy.chase+' tickets',value:fi(gy.pool.find(function(c){return c.name===gy.chase}).w)},
+      '=',{label:'cards you must see',value:'1 in '+fi(gy.oneIn),hi:true}]),
+ H('p',{class:'note'},'Same sum for '+cem.chase+' on Cemetery gives 1 in '+fi(cem.oneIn)+', and for '+pal.chase+' on Palace, 1 in '+fi(pal.oneIn)+'.'));
+
+/* 1c-4 — income */
+slide('s1c4',
+ H('p',{class:'eyebrow'},'term 4 of 4'),
+ H('h2',{},'Income per 1,000 cards'),
+ H('p',{class:'sub'},'This is how you compare one scry against another. Price alone does not tell you anything — a huge card you never see and a cheap card you see constantly can be worth the same. Putting both on this one number is what makes the maps comparable.'),
+ eqn([{label:gy.chase+' value',value:f1(gy.chaseDiv)+' div'},'\u00f7',{label:'1 in N',value:fi(gy.oneIn)},
+      '\u00d7',{label:'',value:'1,000'},
+      '=',{label:'per 1,000 cards seen',value:gy.per1k.toFixed(4)+' div',hi:true}]),
+ H('p',{class:'note'},'A big price with terrible odds and a small price with good odds can land in the same place. This is what puts them on one scale.'));
+
+/* 2 — graveyard is the best pool */
+slide('s2',
+ H('h2',{},'Graveyard has the best card list'),
+ H('p',{class:'sub'},'Adding up every card in a map\u2019s list and how often each one drops, Graveyard\u2019s list earns '+gy.listPer1k.toFixed(3)+' div for every 1,000 cards you see \u2014 '+(gy.listPer1k/M[1].listPer1k).toFixed(1)+'\u00d7 the next map. Almost all of it is one card: '+gy.chase+', '+fi(gy.chaseChaos)+' chaos.'),
+ barChart(M.slice(0,10),{value:function(m){return m.listPer1k},label:function(m){return m.map},
+   fmt:function(v){return v.toFixed(3)},accent:function(m){return m.map==='Graveyard'},
+   note:'Divines earned per 1,000 cards seen, counting every card in the list \u2014 not just the good one. Same measure used for the rest of this video.'}));
+
+/* 3 — but you never see it */
+slide('s3',
+ H('h2',{},'You will not see it'),
+ H('p',{class:'sub'},gy.chase+' is 1 in '+fi(gy.oneIn)+' cards. At 100,000 cards seen you have a '+pct(gy.p100k)+' chance of one.'),
+ barChart(five.slice().sort(function(a,b){return b.oneIn-a.oneIn}),
+   {value:function(m){return m.oneIn},label:function(m){return m.map+' \u2014 '+m.chase},
+    fmt:fi,accent:function(m){return m.map==='Graveyard'},
+    note:'Cards you must see for one copy. Lower is better.'}),
+ H('div',{class:'tiles'},five.map(function(m){return tile(m.map,pct(m.p100k),'chance at 100k cards',m.map==='Cemetery')})));
+
+/* 3b — what a Damnation is worth */
+slide('s3b',
+ H('h2',{},'What Damnation is actually worth'),
+ H('p',{class:'sub'},'Live poe.ninja. One card, not a set.'),
+ (function(){
+  const R=D.ref||{}, mir=(R['mirror']||{}).chaos, dam=(R['damnation']||{}).chaos;
+  const W=1040,H_=250,pad=190,barH=54;
+  const max=Math.max(mir||0,dam||0)||1;
+  const svg=$('svg',{viewBox:'0 0 '+W+' '+H_,role:'img'});
+  const bars=[{n:'Mirror of Kalandra',v:mir,c:'var(--dim)'},
+              {n:'Damnation',v:dam,c:'var(--series-1)'}];
+  bars.forEach(function(b,i){
+   const y=26+i*96,w=Math.max(2,(b.v/max)*(W-pad-190));
+   svg.appendChild($('rect',{x:pad,y:y,width:w,height:barH,rx:5,fill:b.c}));
+   svg.appendChild($('text',{x:pad-14,y:y+barH/2+5,'text-anchor':'end',class:'lbl-em',
+     style:'font-size:15px'},b.n));
+   svg.appendChild($('text',{x:pad+w+14,y:y+barH/2-2,class:'lbl-em',style:'font-size:19px'},
+     f1(b.v/D.divRate)+' div'));
+   svg.appendChild($('text',{x:pad+w+14,y:y+barH/2+16,class:'lbl'},fi(b.v)+' chaos'))});
+  return H('div',{class:'card'},svg)})(),
+ H('div',{class:'tiles'},
+   tile('one Damnation',
+     f1(((D.ref['damnation']||{}).chaos||0)/((D.ref['mirror']||{}).chaos||1))+'\u00d7',
+     'of a Mirror of Kalandra'),
+   tile('you see one every',fi(gy.oneIn),'cards'),
+   tile('chance at 100k cards',pct(gy.p100k),'of seeing a single copy')),
+ H('p',{class:'note'},'A Mirror is '+f1(((D.ref['mirror']||{}).chaos||0)/D.divRate)+' div. Damnation is '+f1(((D.ref['damnation']||{}).chaos||0)/D.divRate)+' div \u2014 about two thirds of one. Ask how many Mirrors you have dropped, then remember this card is 1 in '+fi(gy.oneIn)+'.'));
+
+/* 4 — what people run instead */
+slide('s4',
+ H('h2',{},'Palace is the usual answer'),
+ H('p',{class:'sub'},'Sephirot is '+fi(pal.chaseChaos)+' chaos, 1 in '+fi(pal.oneIn)+' cards. You see it '+pct(pal.p100k)+' of the time per 100,000 cards.'),
+ H('div',{class:'tiles'},
+   tile('orb',fi(pal.orbChaos)+'c',fi(pal.listed)+' listed'),
+   tile('card',fi(pal.chaseChaos)+'c','Sephirot'),
+   tile('1 in',fi(pal.oneIn),'cards seen'),
+   tile('income',pal.per1k.toFixed(4)+' div','per 1,000 cards seen')));
+
+/* 5 — cemetery */
+slide('s5',
+ H('h2',{},'Cemetery'),
+ H('p',{class:'sub'},cem.chase+' is '+fi(cem.chaseChaos)+' chaos, 1 in '+fi(cem.oneIn)+' cards. The orb costs '+fi(cem.orbChaos)+' chaos.'),
+ H('div',{class:'tiles'},
+   tile('orb',fi(cem.orbChaos)+'c',fi(cem.listed)+' listed',true),
+   tile('card',fi(cem.chaseChaos)+'c',cem.chase,true),
+   tile('1 in',fi(cem.oneIn),'cards seen'),
+   tile('income',cem.per1k.toFixed(4)+' div','per 1,000 cards seen',true)),
+ H('p',{class:'sub',style:'margin-top:18px;font-size:19px;color:var(--text-primary)'},
+   'At '+fi(cem.orbChaos)+' chaos the orb is basically free — one Brother’s Gift pays for '+
+   fi(cem.chaseChaos/cem.orbChaos)+' of them.'));
+
+/* 6 — head to head */
+slide('s6',
+ H('h2',{},'Cemetery vs Palace'),
+ H('p',{class:'sub'},'Sephirot drops '+(pal.oneIn?(pal.oneIn<cem.oneIn?(cem.oneIn/pal.oneIn).toFixed(1)+'\u00d7 more often':'less often'):'')+', but is worth '+(cem.chaseChaos/pal.chaseChaos).toFixed(1)+'\u00d7 less. Cemetery earns '+(cem.per1k/pal.per1k).toFixed(1)+'\u00d7 more per card you see.'),
+ H('div',{class:'card'},H('table',{},
+   H('thead',{},H('tr',{},['','Palace','Cemetery'].map(function(x){return H('th',{},x)}))),
+   H('tbody',{},[
+     ['orb',fi(pal.orbChaos)+'c',fi(cem.orbChaos)+'c'],
+     ['listings',fi(pal.listed),fi(cem.listed)],
+     ['card',pal.chase,cem.chase],
+     ['card value',fi(pal.chaseChaos)+'c',fi(cem.chaseChaos)+'c'],
+     ['1 in',fi(pal.oneIn),fi(cem.oneIn)],
+     ['income / 1k cards',pal.per1k.toFixed(4)+' div',cem.per1k.toFixed(4)+' div'],
+     ['orb pays for itself after',fi(pal.breakEven)+' cards',fi(cem.breakEven)+' cards'],
+   ].map(function(r){return H('tr',{},H('td',{},r[0]),H('td',{},r[1]),H('td',{},H('b',{},r[2])))})))),
+ H('p',{class:'note'},'Orb is '+(pal.orbChaos/cem.orbChaos).toFixed(0)+'\u00d7 cheaper and earns '+(cem.per1k/pal.per1k).toFixed(1)+'\u00d7 more.'),
+ H('p',{class:'sub',style:'margin-top:18px;font-size:19px;color:var(--text-primary)'},
+   'Unless you are a degenerate horticrafting gambler, scry Cemetery for the more consistent income.'));
+
+/* 6b — gamble vs consistent */
+function gambleChart(rows){
+ const W=1040,H_=500,pad={l:78,r:40,t:34,b:66};
+ const ys=rows.map(function(m){return Math.max(1e-4,m.per1k)});
+ const y0=Math.floor(Math.log10(Math.min.apply(null,ys)));
+ const y1=Math.ceil(Math.log10(Math.max.apply(null,ys)));
+ const X=function(v){return pad.l+v*(W-pad.l-pad.r)};
+ const Y=function(v){return H_-pad.b-(Math.log10(Math.max(1e-4,v))-y0)/(y1-y0)*(H_-pad.t-pad.b)};
+ const svg=$('svg',{viewBox:'0 0 '+W+' '+H_,role:'img'});
+ [0,.25,.5,.75,1].forEach(function(t){
+  svg.appendChild($('line',{x1:X(t),y1:pad.t,x2:X(t),y2:H_-pad.b,stroke:'var(--grid)','stroke-width':1}));
+  svg.appendChild($('text',{x:X(t),y:H_-pad.b+18,'text-anchor':'middle',class:'tick'},(t*100)+'%'))});
+ for(let i=y0;i<=y1;i++){
+  svg.appendChild($('line',{x1:pad.l,y1:Y(Math.pow(10,i)),x2:W-pad.r,y2:Y(Math.pow(10,i)),stroke:'var(--grid)','stroke-width':1}));
+  svg.appendChild($('text',{x:pad.l-10,y:Y(Math.pow(10,i))+4,'text-anchor':'end',class:'tick'},Math.pow(10,i).toFixed(Math.max(0,-i))))}
+ svg.appendChild($('text',{x:(W+pad.l)/2,y:H_-16,'text-anchor':'middle',class:'axis-title'},
+   'chance you see the card per 100,000 cards  \u2014  gamble \u2190   \u2192 consistent'));
+ svg.appendChild($('text',{x:pad.l,y:pad.t-10,class:'axis-title'},'income per 1,000 cards (div) \u2191'));
+ const named=['Graveyard','Cage','Shrine','Cemetery','Palace'];
+ const pts=rows.map(function(m){return {m:m,cx:X(m.p100k),cy:Y(m.per1k)}});
+ const placed=pts.map(function(q){return {x:q.cx-9,y:q.cy,w:18}});
+ pts.forEach(function(q){
+  const m=q.m,em=named.indexOf(m.map)>=0;
+  const g=$('g',{});
+  g.appendChild($('circle',{cx:q.cx,cy:q.cy,r:13,fill:'transparent'}));
+  g.appendChild($('circle',{cx:q.cx,cy:q.cy,r:em?7:4.5,
+    fill:m.map==='Cemetery'?'var(--series-3)':(em?'var(--series-1)':'var(--dim)'),
+    stroke:'var(--surface-1)','stroke-width':2}));
+  if(em){
+   let lx=q.cx+12,ly=q.cy+4,t=0;const w=m.map.length*6.8+10;
+   while(t<14&&placed.some(function(pp){return Math.abs(pp.y-ly)<13&&lx<pp.x+pp.w&&pp.x<lx+w})){
+    ly+=t%2?15:-15; if(t===3)lx=q.cx-w-6; t++}
+   placed.push({x:lx,y:ly,w:w});
+   g.appendChild($('text',{x:lx,y:ly,class:'lbl-em'},m.map))}
+  hover(g,art(m.chase)+'<b>'+m.full+'</b><s>income '+m.per1k.toFixed(4)+' div per 1,000 cards</s>'+
+    '<s>'+m.chase+' \u2014 1 in '+fi(m.oneIn)+'</s><s>seen '+pct(m.p100k)+' of the time per 100k</s>'+
+    '<s>orb '+fi(m.orbChaos)+'c</s>');
+  svg.appendChild(g)});
+ return H('div',{class:'card'},svg)}
+
+slide('s6b',
+ H('h2',{},'Gamble or income'),
+ H('p',{class:'sub'},'Left to right: how likely you are to see the card at all. Bottom to top: what it earns. Every map with a real orb market.'),
+ H('div',{class:'legend'},
+   H('span',{},H('i',{style:'background:var(--series-3)'}),'Cemetery'),
+   H('span',{},H('i',{style:'background:var(--series-1)'}),'named maps'),
+   H('span',{},H('i',{style:'background:var(--dim)'}),'the rest')),
+ gambleChart(traded),
+ H('p',{class:'note'},'Graveyard sits top-left \u2014 the most income, almost never seen. Palace sits bottom-right \u2014 seen constantly, earns the least of the five. Cemetery is the one map that is high on both.'));
+
+/* 7 — income */
+slide('s7',
+ H('h2',{},'Income per 1,000 cards seen'),
+ H('p',{class:'sub'},'Card value divided by how often it drops. Graveyard is still highest \u2014 you just have to survive '+fi(gy.oneIn)+' cards to collect it.'),
+ barChart(five.slice().sort(function(a,b){return b.per1k-a.per1k}),
+   {value:function(m){return m.per1k},label:function(m){return m.map},
+    fmt:function(v){return v.toFixed(4)+' div'},
+    accent:function(m){return m.map==='Cemetery'},
+    note:'Highlighted is Cemetery \u2014 the best of the maps whose card you will realistically see.'}));
+
+/* 8 — orb payback */
+slide('s8',
+ H('h2',{},'How long the orb takes to pay for itself'),
+ H('p',{class:'sub'},'Cards you must see before the scry has earned back what the orb cost.'),
+ barChart(five.slice().sort(function(a,b){return a.breakEven-b.breakEven}),
+   {value:function(m){return m.breakEven},label:function(m){return m.map+' \u2014 '+fi(m.orbChaos)+'c orb'},
+    fmt:fi,accent:function(m){return m.breakEven<10000},
+    note:'Shorter is better.'}));
+
+/* 9 — the full ranking */
+slide('s9',
+ H('h2',{},'Every orb worth buying'),
+ H('p',{class:'sub'},'All '+traded.length+' maps with a real market (20+ listings), filtered to cards you have a 50%+ chance of seeing per 100,000 \u2014 ranked by income.'),
+ barChart(reach.slice(0,12),{value:function(m){return m.per1k},
+   label:function(m){return m.map+' \u2014 '+m.chase},
+   fmt:function(v){return v.toFixed(4)},accent:function(m){return m.map==='Cemetery'},
+   note:'Income in divines per 1,000 cards seen.'}));
+
+/* 10 — table */
+slide('s10',
+ H('h2',{},'All '+D.maps.length+' scryable maps'),
+ H('p',{class:'sub'},'1 div = '+f1(D.divRate)+'c. Drop pool '+fi(D.droppool)+'.'),
+ table(M));
+
+/* 1b — where the numbers come from */
+slide('s12',
+ H('h2',{},'Where the numbers come from'),
+ H('p',{class:'sub'},'Four sources. None of this is estimated by hand.'),
+ H('div',{class:'card'},H('table',{},
+  H('thead',{},H('tr',{},['What','Source','Detail'].map(function(x){return H('th',{},x)}))),
+  H('tbody',{},[
+   ['Card drop weights','community weight sheet','reverse-engineered from '+fi(D.samples.all)+' observed card drops across patches'],
+   ['Which cards drop in which map','maps of exile — luckyfawyer','built from the poewiki card database, rebuilt daily'],
+   ['Card prices','poe.ninja','live '+D.league+' economy'],
+   ['Scrying Orb prices','official trade API','live listings, '+D.league],
+  ].map(function(r){return H('tr',{},H('td',{},r[0]),H('td',{},H('b',{},r[1])),H('td',{},r[2]))})))));
+
+/* ---------- small visual helpers for the terminology slides ---------- */
+function eqn(parts){
+ // parts: [{label,value},'op',{...}, '=', {label,value,hi:true}]
+ const boxW=190,boxH=74,gap=46,W=1040;
+ const n=parts.filter(function(x){return typeof x!=='string'}).length;
+ const total=n*boxW+(n-1)*gap;
+ let x=(W-total)/2, prevOp=null;
+ const svg=$('svg',{viewBox:'0 0 '+W+' 120',role:'img'});
+ parts.forEach(function(pt){
+  if(typeof pt==='string'){prevOp=pt;return}
+  if(prevOp){svg.appendChild($('text',{x:x-gap/2,y:46,'text-anchor':'middle',
+    class:'lbl-em',style:'font-size:22px'},prevOp));prevOp=null}
+  svg.appendChild($('rect',{x:x,y:8,width:boxW,height:boxH,rx:8,
+    fill:'none',stroke:pt.hi?'var(--series-1)':'var(--axis)','stroke-width':pt.hi?2:1}));
+  svg.appendChild($('text',{x:x+boxW/2,y:42,'text-anchor':'middle',
+    class:'lbl-em',style:'font-size:21px'},pt.value));
+  svg.appendChild($('text',{x:x+boxW/2,y:64,'text-anchor':'middle',class:'lbl',
+    style:'font-size:11.5px'},pt.label));
+  x+=boxW+gap});
+ return H('div',{class:'card'},svg)}
+
+function ticketBar(m){
+ // every card in a map's list, as proportional blocks
+ const W=1040,h=168,barY=48,barH=52,tot=m.poolWeight28;
+ const svg=$('svg',{viewBox:'0 0 '+W+' '+h,role:'img'});
+ svg.appendChild($('text',{x:0,y:20,class:'axis-title'},
+   m.map+'\u2019s card list \u2014 '+fi(tot)+' tickets in total'));
+ let x=0;
+ m.pool.forEach(function(c,i){
+  const w=Math.max(1,(c.w/tot)*W-2);
+  const g=$('g',{});
+  g.appendChild($('rect',{x:x,y:barY,width:w,height:barH,rx:3,
+    fill:i===0?'var(--dim)':(c.chaos>500?'var(--series-1)':'var(--dim)')}));
+  const share=c.w/tot;
+  hover(g,art(c.name)+'<b>'+c.name+'</b><s>'+fi(c.w)+' tickets — '+pct(share)+' of the list</s><s>'+fi(c.chaos)+' chaos</s>');
+  svg.appendChild(g);
+  if(w>150){
+   svg.appendChild($('text',{x:x+w/2,y:barY+barH/2+6,'text-anchor':'middle',class:'lbl-em',
+     style:'font-size:17px'},pct(share)));
+   svg.appendChild($('text',{x:x+w/2,y:barY+barH+18,'text-anchor':'middle',class:'lbl'},
+     c.name+'  '+fi(c.w)));
+  }else if(w>34){
+   svg.appendChild($('text',{x:x+w/2,y:barY+barH+18,'text-anchor':'middle',class:'lbl'},pct(share)));
+   svg.appendChild($('text',{x:x+w/2,y:barY+barH+34,'text-anchor':'middle',class:'lbl',
+     style:'font-size:11px'},c.name.replace(/^(The|A) /,'')));
+  }
+  x+=w+2});
+ // call out the chase card wherever it is
+ let cx=0;
+ for(const c of m.pool){const w=Math.max(1,(c.w/tot)*W-2);
+   if(c.name===m.chase){cx=c.w/tot*W<3?cx+1:cx+w/2;break} cx+=w+2}
+ const near=cx>W*0.55;
+ svg.appendChild($('line',{x1:cx,y1:barY-6,x2:cx,y2:barY-24,stroke:'var(--series-1)','stroke-width':2}));
+ svg.appendChild($('text',{x:near?cx-10:cx+10,y:barY-28,class:'lbl-em',
+   'text-anchor':near?'end':'start'},
+   m.chase+' \u2014 '+fi(m.pool.find(function(c){return c.name===m.chase}).w)+' tickets, '+
+   pct(m.pool.find(function(c){return c.name===m.chase}).w/tot)));
+ return H('div',{class:'card'},svg)}
+
+/* 1e — which patch */
+slide('s13',
+ H('h2',{},'Which patch the weights come from'),
+ H('p',{class:'sub'},'Card weights are not published. They are worked out by counting drops, so every number carries a sample size.'),
+ H('div',{class:'tiles'},
+   tile('3.26',fi(D.samples['3.26']),'drops sampled'),
+   tile('3.27',fi(D.samples['3.27']),'drops sampled'),
+   tile('3.28',fi(D.samples['3.28']),'drops sampled',true)),
+ H('p',{class:'note'},'Everything here uses 3.28 \u2014 the newest and the largest sample. The map tool most guides read is pinned to 3.26, which is why some rankings elsewhere differ. Two cards moved enough to matter: The Sephirot roughly halved, The Apothecary went up.'));
+
+/* 11 — credits */
+slide('s11',
+ H('h2',{},'Credits'),
+ H('div',{class:'card'},H('table',{},
+  H('thead',{},H('tr',{},['','Source'].map(function(x){return H('th',{},x)}))),
+  H('tbody',{},[
+   ['Map card lists','maps of exile — luckyfawyer'],
+   ['Card drop weights','community weight sheet — ' + fi(D.samples.all) + ' sampled drops'],
+   ['Card prices','poe.ninja'],
+   ['Scrying Orb prices','official Path of Exile trade API'],
+  ].map(function(r){return H('tr',{},H('td',{},r[0]),H('td',{},H('b',{},r[1])))})))),
+ H('div',{class:'card',style:'margin-top:16px'},
+   H('p',{class:'eyebrow'},'and'),
+   H('p',{class:'hero',style:'font-size:clamp(30px,5vw,56px)'},'Come check out my Twitch streams'),
+   H('p',{class:'sub',style:'margin:14px 0 0'},'twitch.tv/YOUR_HANDLE')));
+
+/* nav dots */
+const secs=[...document.querySelectorAll('.slide')];
+const dots=document.getElementById('dots');
+secs.forEach((s,i)=>{const a=H('a',{href:'#'+s.id,title:'slide '+(i+1)});dots.appendChild(a)});
+const links=[...dots.children];
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){
+  links.forEach(l=>l.classList.remove('on'));
+  links[secs.indexOf(e.target)]?.classList.add('on')}}),{threshold:.5});
+secs.forEach(s=>io.observe(s));
+const FLAT=document.documentElement.classList.contains('flat');
+let cur=0,lock=false;
+function nearest(){let best=0,bd=1e9;
+ secs.forEach((s,i)=>{const d=Math.abs(s.getBoundingClientRect().top);if(d<bd){bd=d;best=i}});return best}
+function goto(i){i=Math.max(0,Math.min(secs.length-1,i));cur=i;lock=true;
+ secs[i].scrollIntoView({behavior:'smooth',block:'start'});
+ clearTimeout(goto._t);goto._t=setTimeout(()=>{lock=false},650)}
+// if a slide is taller than the screen, let it scroll internally before advancing
+function overflowing(dir){const s=secs[cur];if(!s)return false;
+ const r=s.getBoundingClientRect();
+ return dir>0 ? r.bottom>innerHeight+4 : r.top<-4}
+if(!FLAT){
+ addEventListener('wheel',e=>{
+  if(Math.abs(e.deltaY)<2)return;
+  const dir=e.deltaY>0?1:-1;
+  if(overflowing(dir))return;              // scroll within a tall slide first
+  e.preventDefault();
+  if(lock)return;
+  goto(nearest()+dir);
+ },{passive:false});
+ let ty=null;
+ addEventListener('touchstart',e=>{ty=e.touches[0].clientY},{passive:true});
+ addEventListener('touchend',e=>{
+  if(ty==null)return;const dy=ty-e.changedTouches[0].clientY;ty=null;
+  if(Math.abs(dy)<40)return;const dir=dy>0?1:-1;
+  if(overflowing(dir)||lock)return;goto(nearest()+dir)},{passive:true});
+}
+addEventListener('keydown',e=>{
+ if(['ArrowDown','PageDown',' '].includes(e.key)){e.preventDefault();goto(nearest()+1)}
+ if(['ArrowUp','PageUp'].includes(e.key)){e.preventDefault();goto(nearest()-1)}
+ if(e.key==='Home'){e.preventDefault();goto(0)}
+ if(e.key==='End'){e.preventDefault();goto(secs.length-1)}});
+const btn=document.getElementById('themeBtn');
+btn.onclick=()=>{const cur=document.documentElement.getAttribute('data-theme');
+ const dark=cur?cur==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+ document.documentElement.setAttribute('data-theme',dark?'light':'dark')};
+</script>
+</body>
+</html>
